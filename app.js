@@ -1,0 +1,581 @@
+'use strict';
+{
+  const VERSION = '1';
+  const L = Logik;
+  const { SPORT, DISZIPLINEN, SMILEYS } = L;
+  const $ = (id) => document.getElementById(id);
+  const ansicht = $('ansicht');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const heute = () => L.alsTag(new Date());
+  const FEHLT = '<span class="fehlt">fehlt</span>';
+  const vergleich = { sport: null, wert: 'tempo', a: null, b: null };
+  let gezeigterTag = heute();
+
+  // ---- Meldungen und Rückfragen ----
+  let meldungUhr;
+  function melde(text) {
+    $('meldung').textContent = text;
+    clearTimeout(meldungUhr);
+    meldungUhr = setTimeout(() => { $('meldung').textContent = ''; }, 4000);
+  }
+  function frage(text, ja) {
+    const d = $('frage');
+    $('frage-text').textContent = text;
+    $('frage-ja').textContent = ja;
+    d.returnValue = 'nein';
+    d.showModal();
+    return new Promise((fertig) => d.addEventListener('close', () => fertig(d.returnValue === 'ja'), { once: true }));
+  }
+  function aendern(fn) {
+    const ok = Speicher.aendern(fn);
+    if (!ok) melde('Nicht gespeichert: Der Speicher des Geräts ist voll oder gesperrt.');
+    return ok;
+  }
+  const gehe = (ziel) => { location.replace(`#${ziel}`); };
+  const finde = (id) => Speicher.daten.trainings.find((t) => t.id === id);
+
+  // ---- Bausteine ----
+  const smiley = (n) => (n ? `<span class="smiley" role="img" aria-label="Gefühl: ${SMILEYS[n - 1].t}">${SMILEYS[n - 1].z}</span>` : FEHLT);
+  function kurz(t) {
+    const w = (t.ist || t.plan).werte;
+    const dist = L.teile(t.sport, w).map((p) => (t.sport === 'koppel' ? `${SPORT[p.sport]} ` : '') + L.fmtDistanz(p.sport, p.distanz));
+    const dauer = L.gesamtdauer(t.sport, w);
+    return [...dist, ...(dauer ? [L.fmtDauer(dauer)] : [])].join(' · ');
+  }
+  function eintrag(t) {
+    const offen = !t.ist && t.datum < heute();
+    const stand = t.ist ? '<span class="stand fertig">✓ erledigt</span>'
+      : `<span class="stand ${offen ? 'offen' : ''}">${offen ? 'offen' : 'geplant'}</span>`;
+    const tag = t.datum === heute() ? 'Heute' : L.fmtTag(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit' });
+    return `<li style="--f:var(--${t.sport})"><a href="#training-${t.id}">
+      <span class="zeile"><b>${SPORT[t.sport]}</b>${stand}</span>
+      <span class="zeile"><span>${kurz(t)}</span>${t.ist?.gefuehl ? smiley(t.ist.gefuehl) : ''}</span>
+      <span class="klein">${tag}</span></a>
+      ${!t.ist && t.datum <= heute() ? `<a class="knopf" href="#abhaken-${t.id}" aria-label="${SPORT[t.sport]} vom ${L.fmtTag(t.datum)} abhaken">Abhaken</a>` : ''}</li>`;
+  }
+  const liste = (ts) => `<ul class="liste">${ts.map(eintrag).join('')}</ul>`;
+  const kopf = (titel, knopf = '') => `<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>`;
+  const NEU = '<a class="knopf haupt" href="#neu">+ Training</a>';
+
+  function zielbalken() {
+    const { trainings, wochenziele } = Speicher.daten;
+    const stand = L.wochenstand(trainings, heute());
+    return `<div class="kasten">${DISZIPLINEN.map((d) => {
+      const z = wochenziele[d];
+      return `<div class="ziel" style="--f:var(--${d})"><div><b>${SPORT[d]}</b><span>${z ? `${L.fmtKm(stand[d])} von ${L.fmtKm(z)}` : `${L.fmtKm(stand[d])} <span class="klein">(kein Ziel)</span>`}</span></div>${
+        z ? `<div class="balken"><i style="width:${Math.min(100, (stand[d] / z) * 100)}%"></i></div>` : ''}</div>`;
+    }).join('')}</div>`;
+  }
+
+  // ---- Ansichten ----
+  const ansichten = {
+    woche() {
+      const { trainings, wettkampf, meta } = Speicher.daten;
+      const h = heute(), von = L.montag(h), bis = L.plusTage(von, 6);
+      const kurzTag = { day: 'numeric', month: 'long' };
+      const inWoche = trainings.filter((t) => t.datum >= von && t.datum <= bis).sort(L.nachDatum);
+      const alt = trainings.filter((t) => !t.ist && t.datum < von).sort(L.nachDatum);
+      let html = kopf('Aktuelle Woche', NEU);
+      if (Speicher.hinweis) html += `<div class="hinweis"><p>${esc(Speicher.hinweis)}</p></div>`;
+      if (navigator.standalone === false && !window.TRAINER_TEST) {
+        html += '<div class="hinweis"><p><b>Zuerst auf den Home-Bildschirm legen</b></p><p>Tippe in Safari auf „Teilen“ (evtl. hinter „…“), dann auf „Zum Home-Bildschirm“. Trage Trainings erst in der App dort ein: Was du hier in Safari eingibst, erscheint dort nicht.</p></div>';
+      }
+      if (L.sicherungVeraltet(meta, Date.now())) {
+        html += `<div class="hinweis" id="sicherung-alt"><p>${meta.gesichert ? `Letzte Sicherung: ${L.fmtTag(L.alsTag(new Date(meta.gesichert)))}. Seitdem hat sich etwas geändert.` : 'Deine Daten sind noch nicht gesichert.'}</p><button type="button" data-tun="sichern">Jetzt sichern</button></div>`;
+      }
+      if (wettkampf) {
+        const n = L.tageBis(h, wettkampf.datum), name = esc(wettkampf.name || 'Wettkampf'), am = L.fmtTag(wettkampf.datum);
+        html += `<a class="wettkampf" href="#ziele">${n > 0 ? `<b>${n}</b><span>${n === 1 ? 'Tag' : 'Tage'} bis: ${name}<br>${am}</span>` : `<span>${n === 0 ? `Heute: ${name}` : `${name} war am ${am}`}</span>`}</a>`;
+      }
+      html += `<p class="klein">${L.fmtTag(von, kurzTag)} bis ${L.fmtTag(bis, kurzTag)}</p>${zielbalken()}`;
+      if (!wettkampf) html += '<p><a href="#wettkampf">Wettkampf eintragen</a></p>';
+      html += '<h2>Trainings diese Woche</h2>';
+      html += inWoche.length ? liste(inWoche) : '<p class="kasten">Diese Woche steht noch kein Training an.</p>';
+      if (alt.length) html += `<h2>Noch offen von früher</h2>${liste(alt)}`;
+      return html;
+    },
+
+    trainings() {
+      const alle = [...Speicher.daten.trainings].sort(L.nachDatum);
+      const geplant = alle.filter((t) => !t.ist), fertig = alle.filter((t) => t.ist).reverse();
+      let html = kopf('Trainings', NEU);
+      if (!alle.length) return `${html}<p class="kasten">Noch keine Trainings. Mit „+ Training“ trägst du das erste ein.</p>`;
+      if (geplant.length) html += `<h2>Geplant und offen</h2>${liste(geplant)}`;
+      const gruppen = {};
+      for (const t of fertig) (gruppen[t.datum.slice(0, 7)] ||= []).push(t);
+      for (const [m, ts] of Object.entries(gruppen)) html += `<h2>${L.fmtTag(`${m}-01`, { month: 'long', year: 'numeric' })}</h2>${liste(ts)}`;
+      return html;
+    },
+
+    training(id) {
+      const t = finde(id);
+      if (!t) return nichtDa();
+      const koppel = t.sport === 'koppel';
+      const tempoText = (s, w) => { const x = w && L.tempo(s, w.distanz, w.dauer); return x ? L.fmtTempo(s, x) : null; };
+      const dauer = (s) => (s == null ? null : L.fmtDauer(s));
+      const zeilen = [['Datum', t.plan && L.fmtTag(t.plan.datum), t.ist && L.fmtTag(t.datum)]];
+      const je = (name, f) => zeilen.push([name, t.plan && f(t.plan.werte), t.ist && f(t.ist.werte)]);
+      const block = (s, g, vor) => {
+        je(`${vor}Distanz`, (w) => L.fmtDistanz(s, g(w).distanz));
+        je(`${vor}Dauer`, (w) => dauer(g(w).dauer));
+        je(`${vor}Tempo`, (w) => tempoText(s, g(w)));
+      };
+      if (koppel) {
+        block('rad', (w) => w.rad, 'Rad: ');
+        je('Wechselzeit', (w) => dauer(w.wechsel));
+        block('lauf', (w) => w.lauf, 'Laufen: ');
+        je('Gesamtdauer', (w) => dauer(L.gesamtdauer('koppel', w)));
+      } else if (DISZIPLINEN.includes(t.sport)) block(t.sport, (w) => w, '');
+      else je('Dauer', (w) => dauer(w.dauer));
+      const beide = t.plan && t.ist;
+      const zelle = (x) => (x == null ? '<span class="fehlt">–</span>' : x);
+      let html = kopf(SPORT[t.sport]);
+      html += `<p class="stand ${t.ist ? 'fertig' : 'offen'}">${t.ist ? '✓ erledigt' : t.datum < heute() ? 'offen, noch nicht abgehakt' : 'geplant'}</p>`;
+      if (!t.ist) html += `<div class="knoepfe" style="margin:0 0 14px"><a class="knopf haupt" href="#abhaken-${t.id}">Abhaken</a></div>`;
+      html += `<table>${beide ? '<thead><tr><th scope="col"></th><th scope="col">Geplant</th><th scope="col">Erledigt</th></tr></thead>' : ''}<tbody>${
+        zeilen.map(([n, p, i]) => `<tr><th scope="row">${n}</th>${beide ? `<td>${zelle(p)}</td><td>${zelle(i)}</td>` : `<td>${zelle(t.ist ? i : p)}</td>`}</tr>`).join('')}</tbody></table>`;
+      if (t.ist) {
+        const i = t.ist;
+        html += `<h2>So war es</h2><table><tbody>
+          <tr><th scope="row">Gefühl</th><td>${i.gefuehl ? `${smiley(i.gefuehl)} ${SMILEYS[i.gefuehl - 1].t}` : FEHLT}</td></tr>
+          <tr><th scope="row">Anstrengung</th><td>${i.anstrengung ? `${i.anstrengung} von 10` : FEHLT}</td></tr>
+          <tr><th scope="row">Puls</th><td>${i.puls ? `${i.puls} Schläge/min` : FEHLT}</td></tr>
+          ${['rad', 'lauf', 'koppel'].includes(t.sport) ? `<tr><th scope="row">Höhenmeter</th><td>${i.hoehe != null ? `${L.zahl(i.hoehe)} m` : FEHLT}</td></tr>` : ''}
+          ${i.notiz ? `<tr><th scope="row">Notiz</th><td class="notiz">${esc(i.notiz)}</td></tr>` : ''}</tbody></table>`;
+      }
+      return `${html}<div class="knoepfe"><a class="knopf" href="#aendern-${t.id}">${t.ist ? 'Ändern' : 'Ändern, verschieben'}</a><button type="button" class="weg" data-tun="loeschen" data-id="${t.id}">Löschen</button></div>`;
+    },
+
+    neu: () => trainingsformular(null, 'neu'),
+    aendern: (id) => (finde(id) ? trainingsformular(finde(id), 'aendern') : nichtDa()),
+    abhaken: (id) => (finde(id) && !finde(id).ist ? trainingsformular(finde(id), 'abhaken') : nichtDa()),
+
+    vergleich() {
+      const { trainings } = Speicher.daten;
+      if (!vergleich.sport) {
+        const letzte = trainings.filter((t) => t.ist && L.teile(t.sport, t.ist.werte).length).sort(L.nachDatum).pop();
+        vergleich.sport = letzte ? L.teile(letzte.sport, letzte.ist.werte).pop().sport : 'lauf';
+      }
+      const s = vergleich.sport, werte = L.vergleichsliste(trainings, s);
+      let html = kopf('Vergleich');
+      html += auswahl('v-sport', 'Sportart', DISZIPLINEN.map((d) => [d, SPORT[d]]), s);
+      if (!werte.length) return `${html}<p class="kasten">Noch kein erledigtes Training in dieser Sportart.</p>`;
+      html += '<h2>Verlauf</h2>';
+      html += `<div class="feld"><label for="v-wert">Wert</label><select id="v-wert">${Object.entries(MERKMALE).map(([k, m]) => `<option value="${k}"${k === vergleich.wert ? ' selected' : ''}>${m.name}</option>`).join('')}</select></div>`;
+      html += `<div class="kasten verlauf">${kurve(werte, s, vergleich.wert)}</div>`;
+      html += `<ul class="liste">${werte.map((w) => `<li style="--f:var(--${s})"><a href="#training-${w.id}"><span class="zeile"><b>${L.fmtTag(w.datum)}</b>${w.koppel ? '<span class="marke">Koppeltraining</span>' : ''}</span><span>${L.fmtDistanz(s, w.distanz)} · ${L.fmtDauer(w.dauer)}</span><span class="zeile"><span>${L.fmtTempo(s, w.tempo)} · Puls ${w.puls || FEHLT}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>`;
+      html += '<h2>Zwei Trainings direkt</h2>';
+      if (werte.length < 2) return `${html}<p class="kasten">Dafür brauchst du mindestens zwei Trainings in dieser Sportart.</p>`;
+      const da = (id) => werte.find((w) => w.id === id);
+      const a = da(vergleich.a) || werte.at(-2), b = da(vergleich.b) || werte.at(-1);
+      const wahl = (id, name, x) => `<div class="feld"><label for="${id}">${name}</label><select id="${id}">${[...werte].reverse().map((w) => `<option value="${w.id}"${w.id === x.id ? ' selected' : ''}>${L.fmtTag(w.datum)}, ${L.fmtDistanz(s, w.distanz)}, ${L.fmtDauer(w.dauer)}${w.koppel ? ' (Koppel)' : ''}</option>`).join('')}</select></div>`;
+      html += wahl('v-a', 'Erstes Training', a) + wahl('v-b', 'Zweites Training', b);
+      const spalte = (w) => `<th scope="col">${L.fmtTag(w.datum, { day: '2-digit', month: '2-digit', year: '2-digit' })}${w.koppel ? '<br><span class="marke">Koppel</span>' : ''}</th>`;
+      return `${html}<table id="v-tabelle"><thead><tr><th scope="col"></th>${spalte(a)}${spalte(b)}</tr></thead><tbody>${
+        ['distanz', 'dauer', 'tempo', 'puls', 'gefuehl'].map((k) => `<tr><th scope="row">${MERKMALE[k].name}</th>${[a, b].map((w) => `<td>${w[k] == null ? FEHLT : k === 'gefuehl' ? smiley(w[k]) : MERKMALE[k].text(w[k], s)}</td>`).join('')}</tr>`).join('')}</tbody></table>${
+        a.koppel || b.koppel ? '<p class="klein">Beim Koppeltraining gelten Puls und Gefühl für die ganze Einheit.</p>' : ''}`;
+    },
+
+    ziele() {
+      const { trainings, wettkampf: w } = Speicher.daten;
+      let html = `${kopf('Ziele')}<h2 style="margin-top:0">Diese Woche</h2>${zielbalken()}<a class="knopf" href="#wochenziele">Wochenziele ändern</a><h2>Wettkampf</h2>`;
+      if (!w) return `${html}<p class="kasten">Noch kein Wettkampf eingetragen.</p><a class="knopf haupt" href="#wettkampf">Wettkampf eintragen</a>`;
+      html += `<div class="kasten"><b>${esc(w.name || 'Wettkampf')}</b><br>${L.fmtTag(w.datum)}<br>Zielzeit gesamt: <b id="ziel-gesamt">${L.fmtDauer(L.zielGesamt(w))}</b> <span class="klein">(davon Wechsel ${L.fmtDauer(w.wechsel)})</span></div>`;
+      for (const d of DISZIPLINEN) {
+        const noetig = L.tempo(d, w[d].distanz, w[d].zeit), alle = L.vergleichsliste(trainings, d);
+        const zeile = (name, x) => {
+          const u = L.tempoUrteil(d, x.tempo, noetig);
+          return `<tr><th scope="row">${name}<br>${L.fmtTag(x.datum, { day: '2-digit', month: '2-digit' })}, ${L.fmtDistanz(d, x.distanz)}${x.koppel ? ' <span class="marke">Koppel</span>' : ''}</th><td><b>${L.fmtTempo(d, x.tempo)}</b><br><span class="${u.erreicht ? 'gut' : 'mies'}">${u.text}</span></td></tr>`;
+        };
+        const letztes = alle.at(-1), bestes = alle.reduce((m, x) => (!m || L.schneller(d, x.tempo, m.tempo) ? x : m), null);
+        html += `<h2>${SPORT[d]}</h2><table class="halb" id="ziel-${d}"><tbody><tr><th scope="row">Nötig im Wettkampf<br>${L.fmtDistanz(d, w[d].distanz)} in ${L.fmtDauer(w[d].zeit)}</th><td><b>${L.fmtTempo(d, noetig)}</b></td></tr>${
+          letztes ? zeile('Letztes Training', letztes) + (bestes.id !== letztes.id ? zeile('Schnellstes Training', bestes) : '') : '<tr><th scope="row">Dein Training</th><td class="fehlt">noch keins erledigt</td></tr>'}</tbody></table>`;
+      }
+      return `${html}<div class="knoepfe"><a class="knopf" href="#wettkampf">Wettkampf ändern</a><button type="button" class="weg" data-tun="wettkampf-loeschen">Löschen</button></div>`;
+    },
+
+    wochenziele() {
+      const z = Speicher.daten.wochenziele;
+      return `${kopf('Wochenziele')}<p class="klein">Kilometer je Woche. Leer heißt: kein Ziel.</p><form id="formular" data-art="wochenziele" novalidate>${
+        DISZIPLINEN.map((d) => feld(`z-${d}`, SPORT[d], { einheit: 'km', wert: kmText(z[d]) })).join('')}${ENDE}</form>`;
+    },
+
+    wettkampf() {
+      const w = Speicher.daten.wettkampf;
+      return `${kopf('Wettkampf')}${LEGENDE}<form id="formular" data-art="wettkampf" novalidate>
+        ${feld('w-name', 'Name', { frei: true, wert: w?.name, modus: 'text' })}${feld('w-datum', 'Termin', { typ: 'date', wert: w?.datum })}
+        ${DISZIPLINEN.map((d) => `<h2>${SPORT[d]}</h2>${feld(`w-${d}`, 'Distanz', { einheit: d === 'schwimmen' ? 'm' : 'km', wert: w && (d === 'schwimmen' ? w[d].distanz : kmText(w[d].distanz)) })}${dauerfeld(`w-${d}-zeit`, 'Zielzeit', w?.[d].zeit)}<p class="tempo" data-tempo="${d}"></p>`).join('')}
+        <h2>Wechsel</h2>${dauerfeld('w-wechsel', 'Zielzeit für beide Wechsel zusammen', w?.wechsel)}
+        <p class="kasten">Gesamtzeit: <b id="w-gesamt"></b></p>${ENDE}</form>`;
+    },
+
+    mehr() {
+      const { meta } = Speicher.daten;
+      return `${kopf('Mehr')}<h2 style="margin-top:0">Daten sichern</h2><div class="kasten"><p style="margin-top:0">Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig in eine Datei, zum Beispiel über „In Dateien sichern“.</p><p id="letzte-sicherung"><b>Letzte Sicherung:</b> ${meta.gesichert ? `${L.fmtTag(L.alsTag(new Date(meta.gesichert)))}, ${new Date(meta.gesichert).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch keine'}</p>
+        <div class="knoepfe stapel"><button type="button" class="haupt" data-tun="sichern">Daten sichern</button><button type="button" data-tun="wiederherstellen">Aus Datei wiederherstellen</button></div><input type="file" id="datei" accept=".json,application/json" hidden></div>
+        <h2>Feedback</h2><button type="button" data-tun="feedback">Feedback geben</button><p class="klein" style="margin-top:28px">Trainer, Version ${VERSION}${window.TRAINER_TEST ? ' (Testfassung)' : ''}</p>`;
+    },
+  };
+  const nichtDa = () => `${kopf('Nicht gefunden')}<p class="kasten">Dieses Training gibt es nicht mehr.</p><a class="knopf" href="#trainings">Zu den Trainings</a>`;
+
+  // ---- Verlaufskurve ----
+  const MERKMALE = {
+    tempo: { name: 'Tempo', text: (v, s) => L.fmtTempo(s, v), achse: (v, s) => (s === 'rad' ? L.zahl(v, 1) : L.uhr(v)), zeit: (s) => s !== 'rad' },
+    distanz: { name: 'Distanz', text: (v, s) => L.fmtDistanz(s, v), achse: (v, s) => (s === 'schwimmen' ? L.zahl(v) : L.zahl(v / 1000, 1)), zeit: () => false },
+    dauer: { name: 'Dauer', text: (v) => L.fmtDauer(v), achse: (v) => (v >= 3600 ? `${L.uhr(v).slice(0, -3)} h` : `${v / 60} min`), zeit: () => true },
+    puls: { name: 'Puls', text: (v) => `${v} Schläge/min`, achse: (v) => L.zahl(v), zeit: () => false },
+    gefuehl: { name: 'Gefühl', text: (v) => SMILEYS[v - 1].t, achse: (v) => SMILEYS[v - 1].z, zeit: () => false },
+  };
+  function stufen(min, max, zeit) {
+    const spanne = max - min || Math.max(1, max * 0.1);
+    let schritt;
+    if (zeit) schritt = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400].find((x) => spanne / x <= 4) || 28800;
+    else { const p = 10 ** Math.floor(Math.log10(spanne / 3)); schritt = [1, 2, 5, 10].map((x) => x * p).find((x) => spanne / x <= 4); }
+    let von = Math.floor(min / schritt), bis = Math.ceil(max / schritt);
+    if (von === bis) { von = Math.max(0, von - 1); bis += 1; }
+    return Array.from({ length: bis - von + 1 }, (_, i) => Math.round((von + i) * schritt * 1000) / 1000);
+  }
+  function kurve(alle, sport, art) {
+    const m = MERKMALE[art], punkte = alle.filter((w) => w[art] != null), ohne = alle.length - punkte.length;
+    const luecke = ohne ? `<p class="klein">${ohne === 1 ? 'Bei 1 Training fehlt' : `Bei ${ohne} Trainings fehlt`} dieser Wert.</p>` : '';
+    if (!punkte.length) return luecke;
+    const B = 330, H = 190, l = 50, r = 14, o = 12, u = 26;
+    const st = art === 'gefuehl' ? [1, 2, 3, 4, 5] : stufen(Math.min(...punkte.map((p) => p[art])), Math.max(...punkte.map((p) => p[art])), m.zeit(sport));
+    const um = art === 'tempo' && sport !== 'rad';
+    const y = (v) => { const q = (v - st[0]) / (st.at(-1) - st[0]); return o + (H - o - u) * (um ? q : 1 - q); };
+    const t0 = punkte[0].datum, tage = L.tageBis(t0, punkte.at(-1).datum);
+    // Mehrere Trainings am selben Tag: nebeneinander statt übereinander.
+    const x = (p, i) => l + 6 + (B - l - r - 12) * (tage ? L.tageBis(t0, p.datum) / tage : punkte.length > 1 ? i / (punkte.length - 1) : 0.5);
+    const xy = punkte.map((p, i) => [x(p, i), y(p[art])]);
+    const farbe = `var(--${sport})`, datum = (d) => L.fmtTag(d, { day: '2-digit', month: '2-digit', year: '2-digit' });
+    const satz = (p) => `${L.fmtTag(p.datum)}: ${m.text(p[art], sport)}${p.koppel ? ' (Koppeltraining)' : ''}`;
+    return `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="${m.name} im Verlauf, ${punkte.length} Trainings. Alle Werte stehen in der Liste darunter.">
+      ${st.map((v) => `<path d="M${l} ${y(v)}H${B - r}" stroke="#e1e7e6"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end">${m.achse(v, sport)}</text>`).join('')}
+      <path d="M${xy.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="${farbe}" stroke-width="2" stroke-linejoin="round"/>
+      ${punkte.map((p, i) => `<circle class="punkt" data-satz="${esc(satz(p))}" cx="${xy[i][0].toFixed(1)}" cy="${xy[i][1].toFixed(1)}" r="5" fill="${p.koppel ? '#fff' : farbe}" stroke="${p.koppel ? farbe : '#fff'}" stroke-width="2"/>`).join('')}
+      ${tage ? `<text x="${l}" y="${H - 6}">${datum(t0)}</text><text x="${B - r}" y="${H - 6}" text-anchor="end">${datum(punkte.at(-1).datum)}</text>` : `<text x="${(l + B - r) / 2}" y="${H - 6}" text-anchor="middle">${datum(t0)}</text>`}</svg>
+      <p class="klein" id="v-punkt" role="status">${satz(punkte.at(-1))}</p>
+      <p class="klein">${art === 'tempo' ? `In ${L.TEMPO_EINHEIT[sport]}, weiter oben ist schneller. ` : art === 'distanz' ? `In ${sport === 'schwimmen' ? 'Metern' : 'Kilometern'}. ` : ''}${punkte.some((p) => p.koppel) ? 'Hohler Punkt: Teil eines Koppeltrainings. ' : ''}Tippe auf einen Punkt für seinen Wert.</p>${luecke}`;
+  }
+  function zeigePunkt(e) {
+    const svg = e.target.closest('.verlauf svg');
+    if (!svg) return;
+    let nah = null, weit = Infinity;
+    for (const c of svg.querySelectorAll('.punkt')) {
+      const k = c.getBoundingClientRect(), d = Math.hypot(k.x + k.width / 2 - e.clientX, k.y + k.height / 2 - e.clientY);
+      if (d < weit) { weit = d; nah = c; }
+    }
+    for (const c of svg.querySelectorAll('.punkt')) c.setAttribute('r', c === nah ? 7 : 5);
+    $('v-punkt').textContent = nah.dataset.satz;
+  }
+
+  // ---- Formularbausteine ----
+  const kmText = (m) => (m == null ? '' : String(m / 1000).replace('.', ','));
+  const LEGENDE = '<p class="klein legende"><i></i>Gelb: muss ausgefüllt werden</p>';
+  const ENDE = '<div class="knoepfe"><button type="button" data-tun="zurueck">Abbrechen</button><button class="haupt">Speichern</button></div>';
+  function feld(name, titel, { einheit, wert, typ = 'text', modus = 'decimal', frei = false } = {}) {
+    return `<div class="feld" data-feld="${name}"><label for="${name}">${titel}${frei ? ' <small>(freiwillig)</small>' : ''}</label><div class="einheit"><input id="${name}" type="${typ}" ${typ === 'text' ? `inputmode="${modus}"` : ''} autocomplete="off" value="${esc(wert ?? '')}">${einheit ? `<span>${einheit}</span>` : ''}</div><p class="fehler" id="${name}-f"></p></div>`;
+  }
+  function dauerfeld(name, titel, sek) {
+    const w = sek == null ? ['', '', ''] : [Math.floor(sek / 3600), Math.floor((sek % 3600) / 60), sek % 60];
+    return `<fieldset data-feld="${name}"><legend>${titel} <small class="frei" hidden>(freiwillig)</small></legend><div class="dauer">${
+      [['h', 'Std.', 'Stunden'], ['m', 'Min.', 'Minuten'], ['s', 'Sek.', 'Sekunden']].map(([k, t, lang], i) => `<div><input id="${name}-${k}" inputmode="numeric" autocomplete="off" maxlength="4" value="${w[i]}" aria-label="${titel}, ${lang}"><label for="${name}-${k}">${t}</label></div>`).join('')}</div><p class="fehler" id="${name}-f"></p></fieldset>`;
+  }
+  function auswahl(name, titel, werte, gewaehlt) {
+    return `<fieldset data-feld="${name}"><legend>${titel}</legend><div class="wahl" style="--n:${werte.length === 2 ? 2 : 3}">${
+      werte.map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}"${k === gewaehlt ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="fehler" id="${name}-f"></p></fieldset>`;
+  }
+  const radio = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
+  // null: leer, NaN: ungültig
+  function liesDauer(name) {
+    const teile = ['h', 'm', 's'].map((k) => $(`${name}-${k}`).value.trim());
+    if (teile.every((t) => t === '')) return null;
+    if (teile.some((t) => !/^\d*$/.test(t))) return NaN;
+    return Number(teile[0]) * 3600 + Number(teile[1]) * 60 + Number(teile[2]);
+  }
+  const einheitVon = (name) => (name === 'distM' || name === 'w-schwimmen' ? 'm' : 'km');
+  const istDauer = (name) => /dauer$|zeit$|wechsel$/i.test(name);
+  const lies = (name) => (istDauer(name) ? liesDauer(name) : L.liesDistanz($(name).value, einheitVon(name)));
+  function istLeer(name) {
+    if (name === 'sport') return !radio('sport');
+    if (name === 'datum' || name === 'w-datum') return !$(name).value;
+    return !lies(name);
+  }
+
+  // ---- Trainingsformular ----
+  let form = null; // {training, art, gefuehl}
+  function trainingsformular(t, art) {
+    const ist = t?.ist, w = (ist || t?.plan)?.werte || {};
+    const koppel = t?.sport === 'koppel', schwimm = t?.sport === 'schwimmen';
+    form = { training: t, art, gefuehl: ist?.gefuehl ?? null };
+    // Beim Abhaken gilt der geplante Tag; liegt er in der Zukunft, wurde heute trainiert.
+    const datum = art === 'neu' ? heute() : art === 'abhaken' && t.datum > heute() ? heute() : t.datum;
+    const titel = { neu: 'Neues Training', aendern: 'Training ändern', abhaken: 'Training abhaken' }[art];
+    const fest = art === 'abhaken' || (art === 'aendern' && t.plan && ist);
+    return `${kopf(titel)}${art === 'abhaken' ? '<p>Prüfe die geplanten Werte und speichere.</p>' : ''}${LEGENDE}<form id="formular" data-art="training" novalidate>
+      ${art === 'neu' ? auswahl('modus', 'Was möchtest du eintragen?', [['ist', 'Erledigt'], ['plan', 'Geplant']], 'ist') : ''}
+      ${fest ? `<p class="kasten"><b>${SPORT[t.sport]}</b></p><input type="radio" name="sport" value="${t.sport}" checked hidden>` : auswahl('sport', 'Sportart', Object.entries({ ...SPORT, koppel: 'Koppeln' }), t?.sport)}
+      ${feld('datum', 'Datum', { typ: 'date', wert: datum })}
+      <div data-fuer="schwimmen">${feld('distM', 'Distanz', { einheit: 'm', wert: schwimm ? w.distanz : '' })}</div>
+      <div data-fuer="rad lauf">${feld('distKm', 'Distanz', { einheit: 'km', wert: schwimm ? '' : kmText(w.distanz) })}</div>
+      <div data-fuer="schwimmen rad lauf kraft dehnen">${dauerfeld('dauer', 'Dauer', koppel ? null : w.dauer)}<p class="tempo" data-tempo="einzeln"></p></div>
+      <div data-fuer="koppel"><div class="gruppe">${feld('radKm', 'Rad: Distanz', { einheit: 'km', wert: kmText(w.rad?.distanz) })}${dauerfeld('radDauer', 'Rad: Dauer', w.rad?.dauer)}<p class="tempo" data-tempo="rad"></p>
+        ${dauerfeld('wechsel', 'Wechselzeit', w.wechsel)}
+        ${feld('laufKm', 'Laufen: Distanz', { einheit: 'km', wert: kmText(w.lauf?.distanz) })}${dauerfeld('laufDauer', 'Laufen: Dauer', w.lauf?.dauer)}<p class="tempo" data-tempo="lauf"></p></div></div>
+      <div id="freiwillig"><fieldset><legend>Wie hast du dich gefühlt? <small>(freiwillig)</small></legend><div class="smileys">${SMILEYS.map((s, i) => `<button type="button" data-tun="smiley" data-n="${i + 1}" aria-label="${s.t}" aria-pressed="${form.gefuehl === i + 1}">${s.z}</button>`).join('')}</div></fieldset>
+        <div class="feld"><label for="anstrengung">Anstrengung <small>(freiwillig)</small></label><select id="anstrengung"><option value="">keine Angabe</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}"${ist?.anstrengung === i + 1 ? ' selected' : ''}>${i + 1}${{ 1: ' (sehr leicht)', 5: ' (mittel)', 10: ' (alles gegeben)' }[i + 1] || ''}</option>`).join('')}</select></div>
+        ${feld('puls', 'Durchschnittspuls', { frei: true, wert: ist?.puls, modus: 'numeric', einheit: 'Schläge/min' })}
+        <div data-fuer="rad lauf koppel">${feld('hoehe', 'Höhenmeter', { frei: true, wert: ist?.hoehe, modus: 'numeric', einheit: 'm' })}</div>
+        <div class="feld"><label for="notiz">Notiz <small>(freiwillig)</small></label><textarea id="notiz" rows="3">${esc(ist?.notiz ?? '')}</textarea></div></div>${ENDE}</form>`;
+  }
+  const alsPlan = () => (form.art === 'neu' ? radio('modus') === 'plan' : form.art === 'aendern' && !form.training.ist);
+  function pflichtfelder(art) {
+    if (art === 'training') return ['sport', 'datum', ...L.pflicht(radio('sport'), alsPlan())];
+    if (art === 'wettkampf') return ['w-datum', ...DISZIPLINEN.flatMap((d) => [`w-${d}`, `w-${d}-zeit`]), 'w-wechsel'];
+    return [];
+  }
+  // Hält Sichtbarkeit, gelbe Felder und berechnete Werte nach jeder Eingabe aktuell.
+  function aktualisiere() {
+    const f = $('formular');
+    if (!f) return;
+    const tempoText = (s, d, z) => { const x = L.tempo(s, d, z); return x ? `Tempo: ${L.fmtTempo(s, x)}` : ''; };
+    const setze = (n, text) => { const e = f.querySelector(`[data-tempo="${n}"]`); e.textContent = text; e.hidden = !text; };
+    if (f.dataset.art === 'training') {
+      const s = radio('sport');
+      for (const e of f.querySelectorAll('[data-fuer]')) e.hidden = !s || !e.dataset.fuer.split(' ').includes(s);
+      $('freiwillig').hidden = !s || alsPlan();
+      setze('einzeln', tempoText(s, lies(s === 'schwimmen' ? 'distM' : 'distKm'), lies('dauer')));
+      setze('rad', tempoText('rad', lies('radKm'), lies('radDauer')));
+      setze('lauf', tempoText('lauf', lies('laufKm'), lies('laufDauer')));
+    }
+    if (f.dataset.art === 'wettkampf') {
+      for (const d of DISZIPLINEN) setze(d, tempoText(d, lies(`w-${d}`), lies(`w-${d}-zeit`)).replace('Tempo', 'Nötiges Tempo'));
+      const z = [...DISZIPLINEN.map((d) => `w-${d}-zeit`), 'w-wechsel'].map(lies);
+      $('w-gesamt').textContent = z.every((x) => x > 0) ? L.fmtDauer(z.reduce((a, b) => a + b)) : 'noch nicht vollständig';
+    }
+    const muss = pflichtfelder(f.dataset.art);
+    for (const e of f.querySelectorAll('[data-feld]')) {
+      const p = muss.includes(e.dataset.feld);
+      e.classList.toggle('leer', p && istLeer(e.dataset.feld));
+      const frei = e.querySelector('.frei');
+      if (frei) frei.hidden = p;
+      for (const i of e.querySelectorAll('input')) i.setAttribute('aria-required', p);
+    }
+  }
+  function pruefe(namen, weitere = []) {
+    const fehler = [];
+    for (const n of namen) {
+      if (istLeer(n)) fehler.push([n, n === 'sport' ? 'Bitte wähle eine Sportart.' : !/datum$/.test(n) && Number.isNaN(lies(n)) ? 'Bitte nur Zahlen eingeben.' : 'Bitte ausfüllen.']);
+    }
+    fehler.push(...weitere.filter(([n]) => !fehler.some(([m]) => m === n)));
+    for (const e of document.querySelectorAll('#formular [data-feld]')) {
+      const f = fehler.find(([n]) => n === e.dataset.feld);
+      e.classList.toggle('falsch', !!f);
+      $(`${e.dataset.feld}-f`).textContent = f ? f[1] : '';
+      for (const i of e.querySelectorAll('input')) {
+        i.setAttribute('aria-invalid', !!f);
+        i.setAttribute('aria-describedby', `${e.dataset.feld}-f`);
+      }
+    }
+    if (!fehler.length) return true;
+    const erstes = document.querySelector('#formular .falsch');
+    erstes.querySelector('input').focus();
+    erstes.scrollIntoView({ block: 'center' });
+    melde('Noch nicht gespeichert. Bitte prüfe die markierten Felder.');
+    return false;
+  }
+  function ganzzahl(name, min, max) {
+    const s = $(name).value.trim();
+    if (s === '') return [null];
+    const n = Number(s);
+    return /^\d+$/.test(s) && n >= min && n <= max ? [n] : [null, [name, `Bitte eine ganze Zahl von ${min} bis ${L.zahl(max)} eingeben.`]];
+  }
+
+  const speichern = {
+    training() {
+      const s = radio('sport'), plan = alsPlan(), datum = $('datum').value, weitere = [];
+      if (!plan && datum > heute()) weitere.push(['datum', 'Das Datum liegt in der Zukunft. Trage das Training als „Geplant“ ein.']);
+      const [puls, pf] = ganzzahl('puls', 30, 250), [hoehe, hf] = ganzzahl('hoehe', 0, 20000);
+      const hatHoehe = ['rad', 'lauf', 'koppel'].includes(s);
+      if (!plan && pf) weitere.push(pf);
+      if (!plan && hf && hatHoehe) weitere.push(hf);
+      const zeiten = s === 'koppel' ? ['radDauer', 'wechsel', 'laufDauer'] : ['dauer'];
+      for (const z of zeiten) if (Number.isNaN(lies(z))) weitere.push([z, 'Bitte nur Zahlen eingeben.']);
+      if (!pruefe(pflichtfelder('training'), weitere)) return;
+      const z = (n) => lies(n) || null;
+      const werte = s === 'koppel'
+        ? { rad: { distanz: z('radKm'), dauer: z('radDauer') }, wechsel: lies('wechsel'), lauf: { distanz: z('laufKm'), dauer: z('laufDauer') } }
+        : DISZIPLINEN.includes(s) ? { distanz: z(s === 'schwimmen' ? 'distM' : 'distKm'), dauer: z('dauer') } : { dauer: z('dauer') };
+      const ist = plan ? null : {
+        werte, puls, hoehe: hatHoehe ? hoehe : null, anstrengung: Number($('anstrengung').value) || null, gefuehl: form.gefuehl, notiz: $('notiz').value.trim(),
+      };
+      const id = form.training?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const ok = aendern((d) => {
+        let t = d.trainings.find((x) => x.id === id);
+        if (!t) { t = { id, angelegt: Date.now(), plan: null, ist: null }; d.trainings.push(t); }
+        t.sport = s;
+        t.datum = datum;
+        if (plan) t.plan = { datum, werte }; else t.ist = ist;
+      });
+      if (ok) { gehe(`training-${id}`); melde('Gespeichert'); }
+    },
+    wettkampf() {
+      if (!pruefe(pflichtfelder('wettkampf'))) return;
+      const ok = aendern((d) => {
+        d.wettkampf = { name: $('w-name').value.trim(), datum: $('w-datum').value, wechsel: lies('w-wechsel') };
+        for (const x of DISZIPLINEN) d.wettkampf[x] = { distanz: lies(`w-${x}`), zeit: lies(`w-${x}-zeit`) };
+      });
+      if (ok) { gehe('ziele'); melde('Gespeichert'); }
+    },
+    wochenziele() {
+      const falsch = DISZIPLINEN.filter((d) => Number.isNaN(lies(`z-${d}`))).map((d) => [`z-${d}`, 'Bitte nur Zahlen eingeben.']);
+      if (!pruefe([], falsch)) return;
+      if (aendern((d) => { for (const x of DISZIPLINEN) d.wochenziele[x] = lies(`z-${x}`) || null; })) { gehe('ziele'); melde('Gespeichert'); }
+    },
+  };
+
+  // ---- Sicherung ----
+  async function sichern() {
+    if (window.self !== window.top) { melde('In dieser Vorschau lassen sich keine Dateien speichern.'); return; }
+    const jetzt = Date.now();
+    const datei = new File([L.sicherungsdatei(Speicher.daten, jetzt)], `trainer-sicherung-${heute()}.json`, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [datei] })) {
+      try { await navigator.share({ files: [datei] }); } catch (e) {
+        melde(e.name === 'AbortError' ? 'Nicht gesichert: Du hast abgebrochen.' : 'Sichern hat nicht geklappt. Bitte versuche es noch einmal.');
+        return;
+      }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(datei);
+      a.download = datei.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    Speicher.gesichert(jetzt);
+    zeige();
+    melde('Sicherung erstellt');
+  }
+  async function wiederherstellen(datei) {
+    let neu;
+    try { neu = L.liesSicherung(await datei.text()); } catch (e) { melde(`${e.message}. Es wurde nichts geändert.`); return; }
+    const n = (k) => `${k} ${k === 1 ? 'Training' : 'Trainings'}`;
+    const ja = await frage(`Sicherung vom ${L.fmtTag(L.alsTag(new Date(neu.meta.gesichert)))} mit ${n(neu.trainings.length)} einspielen? Sie ersetzt alles, was jetzt in der App steht (${n(Speicher.daten.trainings.length)}).`, 'Ersetzen');
+    if (!ja) { melde('Nichts geändert'); return; }
+    if (Speicher.ersetzen(neu)) { gehe('woche'); melde('Daten wiederhergestellt'); } else melde('Nicht gespeichert: Der Speicher des Geräts ist voll oder gesperrt.');
+  }
+
+  // ---- Feedback ----
+  async function feedbackSenden() {
+    const text = $('feedback-text').value.trim(), info = $('feedback-info');
+    if (!text) { info.textContent = 'Bitte schreibe erst etwas.'; $('feedback-text').focus(); return; }
+    const ganz = `Feedback zu Trainer, Version ${VERSION}${window.TRAINER_TEST ? ' (Testfassung)' : ''}\n${text}\n\nAnsicht: ${location.hash.replace(/-.*/, '') || '#woche'}\nGerät: ${navigator.userAgent}, ${innerWidth} × ${innerHeight}`;
+    try { if (navigator.share) { await navigator.share({ text: ganz }); info.textContent = 'Danke!'; $('feedback-text').value = ''; return; } } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+    try { await navigator.clipboard.writeText(ganz); info.textContent = 'Kopiert. Füge den Text jetzt im Chat ein.'; } catch {
+      $('feedback-text').value = ganz;
+      $('feedback-text').select();
+      info.textContent = 'Bitte kopiere den Text und füge ihn im Chat ein.';
+    }
+  }
+
+  // ---- Bedienung ----
+  const tun = {
+    zurueck: () => (history.length > 1 ? history.back() : gehe('woche')),
+    sichern,
+    wiederherstellen: () => $('datei').click(),
+    feedback: () => { $('feedback-info').textContent = ''; $('feedback').showModal(); },
+    smiley(e) {
+      const n = Number(e.dataset.n);
+      form.gefuehl = form.gefuehl === n ? null : n;
+      for (const b of document.querySelectorAll('.smileys button')) b.setAttribute('aria-pressed', Number(b.dataset.n) === form.gefuehl);
+    },
+    async loeschen(e) {
+      const t = finde(e.dataset.id);
+      if (!await frage(`${SPORT[t.sport]} vom ${L.fmtTag(t.datum)} löschen?`, 'Löschen')) return;
+      if (aendern((d) => { d.trainings = d.trainings.filter((x) => x.id !== t.id); })) { gehe('trainings'); melde('Gelöscht'); }
+    },
+    async 'wettkampf-loeschen'() {
+      if (await frage('Wettkampf mit allen Zielzeiten löschen?', 'Löschen') && aendern((d) => { d.wettkampf = null; })) { zeige(); melde('Gelöscht'); }
+    },
+  };
+  document.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-tun]');
+    if (k) tun[k.dataset.tun](k); else zeigePunkt(e);
+  });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'formular') return;
+    e.preventDefault();
+    speichern[e.target.dataset.art]();
+  });
+  ansicht.addEventListener('input', aktualisiere);
+  ansicht.addEventListener('change', (e) => {
+    const n = e.target.id || e.target.name;
+    if (n === 'datei' && e.target.files[0]) { wiederherstellen(e.target.files[0]); e.target.value = ''; }
+    const feldname = { 'v-sport': 'sport', 'v-wert': 'wert', 'v-a': 'a', 'v-b': 'b' }[n];
+    if (feldname) {
+      const w = e.target.value, y = scrollY;
+      // Beide Auswahlen festhalten, sonst springt die andere mit.
+      if ($('v-a')) { vergleich.a = $('v-a').value; vergleich.b = $('v-b').value; }
+      if (feldname === 'sport') { vergleich.a = null; vergleich.b = null; }
+      vergleich[feldname] = w;
+      zeige(false);
+      (n === 'v-sport' ? document.querySelector('[name="v-sport"]:checked') : $(n)).focus({ preventScroll: true });
+      scrollTo(0, y);
+    }
+  });
+  $('feedback-senden').addEventListener('click', feedbackSenden);
+
+  function zeige(neueSeite = true) {
+    const [name, id] = (location.hash.slice(1) || 'woche').split('-');
+    const seite = Object.hasOwn(ansichten, name) ? name : 'woche';
+    ansicht.innerHTML = ansichten[seite](id);
+    gezeigterTag = heute();
+    aktualisiere();
+    const bereich = { training: 'trainings', aendern: 'trainings', abhaken: 'trainings', neu: 'trainings', wettkampf: 'ziele', wochenziele: 'ziele' }[seite] || seite;
+    for (const a of $('leiste').children) {
+      if (a.hash === `#${bereich}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+    if (neueSeite) { scrollTo(0, 0); ansicht.querySelector('h1').focus({ preventScroll: true }); }
+  }
+
+  // ---- Start ----
+  function beispieldaten() {
+    const h = heute(), tag = (n) => L.plusTage(h, n), mo = L.montag(h);
+    let n = 0;
+    const ist = (sport, datum, werte, puls, gefuehl, plan = null) => ({ id: `beispiel${n += 1}`, sport, datum, angelegt: n, plan, ist: { werte, puls, hoehe: null, anstrengung: gefuehl ? 6 : null, gefuehl, notiz: '' } });
+    const plan = (sport, datum, werte) => ({ id: `beispiel${n += 1}`, sport, datum, angelegt: n, plan: { datum, werte }, ist: null });
+    const e = (distanz, min, s = 0) => ({ distanz, dauer: min * 60 + s });
+    Speicher.aendern((d) => {
+      d.trainings = [
+        ist('lauf', tag(-31), e(6000, 35, 30), 152, 3), ist('schwimmen', tag(-29), e(1000, 25), null, 2),
+        ist('rad', tag(-27), e(32000, 76), 138, 4), ist('lauf', tag(-24), e(8000, 46, 10), 150, 3),
+        ist('schwimmen', tag(-20), e(1200, 28, 50), null, 3), ist('rad', tag(-18), e(40500, 93), null, 3),
+        ist('lauf', tag(-15), e(8000, 45), null, 4), ist('kraft', tag(-13), { dauer: 2400 }, null, 3),
+        ist('koppel', tag(-10), { rad: e(25000, 55), wechsel: 105, lauf: e(4000, 22, 20) }, 149, 2),
+        ist('schwimmen', tag(-9), e(1500, 34, 45), 136, 4),
+        ist('lauf', h > mo ? tag(-1) : h, e(10000, 53, 20), 148, 5, { datum: h > mo ? tag(-1) : h, werte: e(10000, 55) }),
+        plan('rad', tag(-8), { distanz: 30000, dauer: null }), plan('schwimmen', h, e(1500, 35)),
+        plan('koppel', L.plusTage(mo, 6), { rad: e(30000, 65), wechsel: null, lauf: e(5000, 27) }),
+      ];
+      d.wochenziele = { schwimmen: 3000, rad: 80000, lauf: 25000 };
+      d.wettkampf = { name: 'Beispiel-Triathlon', datum: tag(150), schwimmen: { distanz: 1500, zeit: 1980 }, rad: { distanz: 40000, zeit: 4800 }, lauf: { distanz: 10000, zeit: 3000 }, wechsel: 300 };
+    });
+  }
+  const vorhanden = Speicher.laden();
+  if (window.TRAINER_TEST) {
+    $('testleiste').hidden = false;
+    if (!vorhanden) beispieldaten();
+  }
+  addEventListener('hashchange', () => zeige());
+  addEventListener('storage', (e) => { if (e.key === Speicher.SCHLUESSEL) { Speicher.laden(); if (!$('formular')) zeige(); } });
+  // Die App bleibt auf dem iPhone oft tagelang offen: beim Zurückkehren Tag und Sicherungshinweis neu prüfen.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || $('formular') || document.querySelector('dialog[open]')) return;
+    const seite = location.hash.slice(1) || 'woche';
+    if (gezeigterTag !== heute() || (seite === 'woche' && !$('sicherung-alt'))) zeige();
+  });
+  zeige();
+  navigator.storage?.persist?.().catch(() => {});
+  if (!window.TRAINER_TEST && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}

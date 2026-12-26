@@ -1,0 +1,68 @@
+:root{color-scheme:light;--grund:#f2f5f4;--flaeche:#fff;--text:#13262b;--leise:#526469;--linie:#d5dedc;--haupt:#0b5c63;--gelb:#ffe873;--rot:#b3261e;
+--schwimmen:#1f6fc4;--rad:#d0671b;--lauf:#2b8a57;--koppel:#7b4bb0;--kraft:#526469;--dehnen:#526469}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--grund);color:var(--text);font:17px/1.4 -apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;padding-top:env(safe-area-inset-top)}
+main{max-width:600px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:28px;line-height:1.15;margin:0;letter-spacing:-.01em}h1:focus{outline:none}
+h2{font-size:19px;margin:28px 0 10px}
+p{margin:8px 0}.klein{font-size:15px;color:var(--leise)}
+a{color:var(--haupt)}
+:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+button,.knopf{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;border-radius:12px;border:1.5px solid var(--haupt);background:var(--flaeche);color:var(--haupt);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.haupt{background:var(--haupt);color:#fff}.weg{border-color:var(--rot);color:var(--rot)}
+.knoepfe{display:flex;gap:10px;margin-top:18px}.knoepfe>*{flex:1}.stapel{flex-direction:column}
+.kopf{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.kopf .knopf{white-space:nowrap;flex:none}
+.kasten{background:var(--flaeche);border-radius:14px;padding:14px 16px;margin:0 0 12px}
+.hinweis{background:#e1eef0;border-radius:14px;padding:12px 16px;margin:0 0 12px}.hinweis p{margin:0 0 6px}.hinweis button{min-height:44px;margin-top:4px}
+/* Wettkampf und Wochenziele */
+.wettkampf{display:flex;align-items:center;gap:16px;background:var(--haupt);color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:12px;text-decoration:none}
+.wettkampf b{font-size:40px;line-height:1;letter-spacing:-.02em}.wettkampf span{line-height:1.3}
+.ziel{margin:0 0 12px}.ziel:last-child{margin:0}.ziel div:first-child{display:flex;justify-content:space-between;gap:8px}
+.balken{height:8px;border-radius:4px;background:#e4eae9;margin-top:5px;overflow:hidden}.balken i{display:block;height:100%;border-radius:4px;background:var(--f)}
+/* Listen */
+ul{list-style:none;margin:0;padding:0}
+.liste{background:var(--flaeche);border-radius:14px;overflow:hidden}
+.liste li{display:flex;align-items:center;border-top:1px solid var(--linie)}.liste li:first-child{border-top:0}
+.liste li>a:first-child{flex:1;display:grid;grid-template-columns:5px 1fr;gap:0 12px;padding:11px 14px;text-decoration:none;color:inherit;min-height:60px}
+.liste a:focus-visible{outline-offset:-3px}
+.liste li>a:first-child::before{content:"";grid-row:1/4;border-radius:3px;background:var(--f)}
+.zeile{display:flex;justify-content:space-between;gap:8px}.zeile b{font-weight:600}.stand{font-size:15px;color:var(--leise);white-space:nowrap}.stand.offen{color:#8a4b00;font-weight:600}.stand.fertig{color:#1c6b41;font-weight:600}
+.liste .knopf{min-height:44px;padding:6px 12px;margin-right:12px;font-size:15px}
+.marke{font-size:13px;border:1px solid var(--koppel);color:var(--koppel);border-radius:6px;padding:0 5px;white-space:nowrap}
+table{width:100%;border-collapse:collapse;background:var(--flaeche);border-radius:14px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-top:1px solid var(--linie);vertical-align:top;font-weight:400}thead th{border-top:0;font-weight:600}tbody th{color:var(--leise)}
+.fehlt{color:var(--leise);font-style:italic}.smiley{font-size:22px;line-height:1.1}.notiz{white-space:pre-wrap;overflow-wrap:anywhere}
+.gut{color:#1c6b41;font-weight:600}.mies{color:#8a4b00;font-weight:600}
+/* Formulare */
+.feld,fieldset{border:0;padding:0;margin:0 0 18px}
+label,legend{display:block;font-weight:600;margin-bottom:6px;padding:0}label small,legend small{font-weight:400;color:var(--leise);font-size:15px}
+input,select,textarea{font:inherit;color:var(--text);width:100%;min-height:48px;padding:10px 12px;border:1.5px solid #8b9b9e;border-radius:10px;background:var(--flaeche);-webkit-appearance:none;appearance:none;margin:0}
+input[type=date]{text-align:left;display:block}input::-webkit-date-and-time-value{text-align:left}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23526469' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px;padding-right:34px}
+input:focus,select:focus,textarea:focus{outline:3px solid #1b6ef3;outline-offset:1px}
+.einheit{display:flex;align-items:center;gap:8px}.einheit span{color:var(--leise);flex:none}
+.dauer{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.dauer label{font-weight:400;font-size:15px;color:var(--leise);margin:4px 0 0;text-align:center}.dauer input{text-align:center}
+.leer input,.leer select,.leer .wahl label{background-color:var(--gelb)}
+.falsch input,.falsch select,.falsch .wahl label{border-color:var(--rot);border-width:2px}.fehler{color:var(--rot);font-weight:600;margin:6px 0 0}.fehler:empty{display:none}
+.wahl{display:grid;gap:8px;grid-template-columns:repeat(var(--n,3),1fr)}
+.wahl label{position:relative;margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px solid #8b9b9e;border-radius:10px;background:var(--flaeche);font-weight:500;padding:4px;cursor:pointer;font-size:16px}
+.wahl input{position:absolute;inset:0;opacity:0;min-height:0;height:100%;cursor:pointer}
+.wahl label:has(:checked){background:var(--haupt);border-color:var(--haupt);color:#fff;font-weight:600}
+.wahl label:has(:focus-visible){outline:3px solid #1b6ef3;outline-offset:2px}
+.smileys{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.smileys button{font-size:28px;padding:4px;min-height:54px;border-color:#8b9b9e}.smileys [aria-pressed=true]{background:#cfe6e8;border:3px solid var(--haupt)}
+.gruppe{border-left:4px solid var(--koppel);padding-left:12px;margin-bottom:18px}.tempo{margin:-8px 0 18px;color:var(--leise)}
+.legende i{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--gelb);border:1px solid #8b9b9e;vertical-align:-2px;margin-right:6px}
+/* Verlauf */
+.verlauf svg{display:block;width:100%;height:auto;touch-action:pan-y}.verlauf text{font-size:12px;fill:var(--leise)}
+/* Leisten und Fenster */
+#leiste{position:fixed;inset:auto 0 0;background:var(--flaeche);border-top:1px solid var(--linie);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#leiste a{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--leise);text-decoration:none;padding:6px 0;border-radius:10px}
+#leiste a[aria-current]{color:var(--haupt);font-weight:700}
+#leiste svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#leiste a:last-child svg{stroke-width:4}
+#testleiste{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#3b2a63;color:#fff;padding:6px 16px;font-size:15px}#testleiste button{min-height:44px;padding:4px 14px;border-color:#fff;background:transparent;color:#fff}
+#meldung{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));margin:auto;max-width:420px;background:var(--text);color:#fff;border-radius:12px;padding:12px 16px;text-align:center}#meldung:empty{display:none}
+dialog{border:0;border-radius:18px;padding:20px;width:min(92vw,400px);color:inherit}dialog::backdrop{background:#0b1a1dA0}dialog h2{margin-top:0}
+.halb{table-layout:fixed}
+@media(max-width:350px){body{font-size:15px}.wahl label{font-size:14px}.liste .knopf{padding:6px 8px;margin-right:8px}}

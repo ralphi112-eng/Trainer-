@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Trainer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Trainings für den Triathlon planen, festhalten und vergleichen">
+<meta name="theme-color" content="#f2f5f4">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trainer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="testleiste" hidden><span>Testfassung mit Beispieldaten</span><button type="button" data-tun="feedback">Feedback</button></div>
+<main id="ansicht"></main>
+<nav id="leiste" aria-label="Bereiche">
+  <a href="#woche"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v5M16 2v5"/></svg>Woche</a>
+  <a href="#trainings"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Trainings</a>
+  <a href="#vergleich"><svg viewBox="0 0 24 24"><path d="M3 20h18M4 15l5-5 4 3 7-8"/></svg>Vergleich</a>
+  <a href="#ziele"><svg viewBox="0 0 24 24"><path d="M5 22V3M5 4h13l-3 4.5 3 4.5H5"/></svg>Ziele</a>
+  <a href="#mehr"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>Mehr</a>
+</nav>
+<div id="meldung" role="status" aria-live="polite"></div>
+<dialog id="frage" aria-labelledby="frage-text"><form method="dialog"><p id="frage-text"></p><div class="knoepfe"><button value="nein" autofocus>Abbrechen</button><button value="ja" id="frage-ja"></button></div></form></dialog>
+<dialog id="feedback" aria-labelledby="feedback-titel"><form method="dialog"><h2 id="feedback-titel">Feedback</h2><label for="feedback-text">Was ist dir aufgefallen?</label><textarea id="feedback-text" rows="5"></textarea><p class="klein">Mitgeschickt werden Version, Ansicht und Gerätetyp, keine Trainings.</p><p id="feedback-info" class="klein" role="status"></p><div class="knoepfe"><button value="nein">Schließen</button><button type="button" id="feedback-senden" class="haupt">Teilen</button></div></form></dialog>
+<script src="logik.js"></script>
+<script src="speicher.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
