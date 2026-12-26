@@ -1,6 +1,6 @@
 'use strict';
 {
-  const VERSION = '3';
+  const VERSION = '4';
   const L = Logik;
   const { SPORT, DISZIPLINEN, SMILEYS } = L;
   const $ = (id) => document.getElementById(id);
@@ -10,6 +10,7 @@
   const FEHLT = '<span class="fehlt">fehlt</span>';
   const vergleich = { sport: null, wert: 'tempo', a: null, b: null };
   let gezeigterTag = heute();
+  let lob = null; // {id, erfolg, spruch}: nur direkt nach dem Eintragen sichtbar
 
   // ---- Meldungen und Rückfragen ----
   let meldungUhr;
@@ -45,7 +46,7 @@
   };
   const symbol = (s) => `<span class="symbol" style="--f:var(--${s})"><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOLE[s]}</svg></span>`;
   // Wasser, Straße und Berge: die drei Disziplinen als Kopfbild der Startseite.
-  const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
+  const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="none"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
   const smiley = (n) => (n ? `<span class="smiley" role="img" aria-label="Gefühl: ${SMILEYS[n - 1].t}">${SMILEYS[n - 1].z}</span>` : FEHLT);
   function kurz(t) {
     const w = (t.ist || t.plan).werte;
@@ -65,7 +66,7 @@
       ${!t.ist && t.datum <= heute() ? `<a class="knopf" href="#abhaken-${t.id}" aria-label="${SPORT[t.sport]} vom ${L.fmtTag(t.datum)} abhaken">Abhaken</a>` : ''}</li>`;
   }
   const liste = (ts) => `<ul class="liste">${ts.map(eintrag).join('')}</ul>`;
-  const kopf = (titel, knopf = '') => `<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>`;
+  const kopf = (titel, knopf = '', mehr = '') => `<div class="szene${mehr ? ' gross' : ''}">${LANDSCHAFT}<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>${mehr}</div>`;
   const NEU = '<a class="knopf haupt" href="#neu">+ Training</a>';
 
   function zielbalken() {
@@ -103,7 +104,7 @@
       html += '<h2>Trainings diese Woche</h2>';
       html += inWoche.length ? liste(inWoche) : '<p class="kasten">Diese Woche steht noch kein Training an.</p>';
       if (alt.length) html += `<h2>Noch offen von früher</h2>${liste(alt)}`;
-      return `<div class="szene">${LANDSCHAFT}${kopf('Aktuelle Woche', NEU)}${countdown}</div>${html}`;
+      return kopf('Aktuelle Woche', NEU, countdown) + html;
     },
 
     trainings() {
@@ -141,6 +142,7 @@
       const beide = t.plan && t.ist;
       const zelle = (x) => (x == null ? '<span class="fehlt">–</span>' : x);
       let html = kopf(`${symbol(t.sport)}${SPORT[t.sport]}`);
+      if (lob) html += `<div class="lob" role="status">${lob.erfolg ? `<b>${lob.erfolg}</b>` : ''}<p>${lob.spruch}</p></div>`;
       html += `<p class="stand ${t.ist ? 'fertig' : 'offen'}">${t.ist ? '✓ erledigt' : t.datum < heute() ? 'offen, noch nicht abgehakt' : 'geplant'}</p>`;
       if (!t.ist) html += `<div class="knoepfe" style="margin:0 0 14px"><a class="knopf haupt" href="#abhaken-${t.id}">Abhaken</a></div>`;
       html += `<table>${beide ? '<thead><tr><th scope="col"></th><th scope="col">Geplant</th><th scope="col">Erledigt</th></tr></thead>' : ''}<tbody>${
@@ -423,14 +425,20 @@
         werte, puls, hoehe: hatHoehe ? hoehe : null, anstrengung: Number($('anstrengung').value) || null, gefuehl: form.gefuehl, notiz: $('notiz').value.trim(),
       };
       const id = form.training?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      let neuesLob = null;
       const ok = aendern((d) => {
         let t = d.trainings.find((x) => x.id === id);
         if (!t) { t = { id, angelegt: Date.now(), plan: null, ist: null }; d.trainings.push(t); }
         t.sport = s;
         t.datum = datum;
         if (plan) t.plan = { datum, werte }; else t.ist = ist;
+        if (!plan && form.art !== 'aendern') {
+          const zuletzt = d.meta.sprueche || [];
+          neuesLob = { id, ...L.motivation(d, t, heute(), zuletzt) };
+          d.meta.sprueche = [...zuletzt, neuesLob.spruch].slice(-10);
+        }
       });
-      if (ok) { gehe(`training-${id}`); melde('Gespeichert'); }
+      if (ok) { lob = neuesLob; gehe(`training-${id}`); if (!lob) melde('Gespeichert'); }
     },
     wettkampf() {
       if (!pruefe(pflichtfelder('wettkampf'))) return;
@@ -576,6 +584,7 @@
   function zeige(neueSeite = true) {
     const [name, id] = (location.hash.slice(1) || 'woche').split('-');
     const seite = Object.hasOwn(ansichten, name) ? name : 'woche';
+    if (lob && !(seite === 'training' && id === lob.id)) lob = null;
     ansicht.innerHTML = ansichten[seite](id);
     gezeigterTag = heute();
     aktualisiere();

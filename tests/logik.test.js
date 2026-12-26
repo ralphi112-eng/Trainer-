@@ -75,3 +75,26 @@ test('A4: GPX-Werte ohne Pausen, Höhenrauschen und falsche Pulswerte', () => {
   assert.deepEqual(L.gpxWerte([[{ lat: 0, lon: 0, hoehe: null, puls: null, zeit: null }, { lat: 0, lon: 1, hoehe: null, puls: null, zeit: null }]]), { datum: null, distanz: 111195, dauer: null, pause: 0, hoehe: null, puls: null });
   assert.deepEqual(['running', 'Road Biking', 'open_water_swimming', 'hiking', ''].map(L.gpxSport), ['lauf', 'rad', 'schwimmen', null, null]);
 });
+test('A12: Sprüche wechseln, Erfolge stimmen', () => {
+  const lauf = (id, tag, distanz, dauer, rest) => t(id, 'lauf', tag, { distanz, dauer }, rest);
+  const alt = [lauf('a', '2026-12-01', 5000, 1500), lauf('b', '2026-12-02', 6000, 1860), lauf('c', '2026-12-03', 7000, 2240)];
+  const ziele = { schwimmen: null, rad: null, lauf: null };
+  const m = (vorher, neu, z = ziele, zuletzt = []) => L.motivation({ trainings: [...vorher, neu], wochenziele: z }, neu, '2026-12-23', zuletzt);
+  assert.match(m([], lauf('n', '2026-12-22', 1000, 400)).erfolg, /erstes Training/);
+  assert.match(m(alt, lauf('n', '2026-12-22', 8000, 3200)).erfolg, /längste Strecke: 8\s?km/);
+  assert.match(m(alt, lauf('n', '2026-12-22', 4000, 1160)).erfolg, /schnellstes Tempo: 4:50/);
+  assert.equal(m(alt, lauf('n', '2026-12-22', 6000, 2000)).erfolg, '');
+  assert.equal(m(alt.slice(1), lauf('n', '2026-12-22', 9000, 2000)).erfolg, '');
+  assert.match(m(alt, lauf('n', '2026-12-22', 6000, 2000), { ...ziele, lauf: 6000 }).erfolg, /Wochenziel geschafft: Laufen/);
+  assert.equal(m([...alt, lauf('d', '2026-12-21', 7000, 3000)], lauf('n', '2026-12-22', 6000, 2000), { ...ziele, lauf: 6000 }).erfolg, '');
+  for (const gefuehl of [1, 4]) {
+    let zuletzt = [];
+    for (let i = 0; i < 200; i += 1) {
+      const { spruch } = m(alt, lauf('n', '2026-12-22', 6000, 2000, { gefuehl }), ziele, zuletzt);
+      assert.ok(spruch);
+      assert.ok(!zuletzt.slice(gefuehl === 1 ? -4 : -10).includes(spruch));
+      assert.equal(L.SPRUECHE.schwer.includes(spruch), gefuehl === 1);
+      zuletzt = [...zuletzt, spruch].slice(-10);
+    }
+  }
+});

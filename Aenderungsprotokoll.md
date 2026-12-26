@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## Version 4 (26.12.2026)
+
+- A11 Die Landschaft ist jetzt auf allen Seiten zu sehen.
+- A12 Nach dem Eintragen oder Abhaken erscheint ein wechselnder, motivierender Spruch, bei Erfolgen mit Hinweis (Wochenziel, längste Strecke, schnellstes Tempo).
+- F1 behoben: Die Meldung „Gespeichert“ blockierte bis zu 4 Sekunden lang Knöpfe unter ihr.
+
 ## Version 3 (26.12.2026)
 
 - A11 Neue Optik: Landschaft auf der Startseite, Symbole je Sportart, wärmere Farben. Funktionen unverändert.

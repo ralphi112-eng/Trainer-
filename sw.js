@@ -1,7 +1,7 @@
 'use strict';
 // Legt die App auf dem Gerät ab, damit sie ohne Internet startet.
 // Bei jeder Auslieferung FASSUNG erhöhen, sonst bleibt die alte App auf dem iPhone.
-const FASSUNG = 'trainer-3';
+const FASSUNG = 'trainer-4';
 const DATEIEN = ['./', 'index.html', 'app.css', 'logik.js', 'speicher.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {

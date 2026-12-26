@@ -30,12 +30,14 @@ button,.knopf{font:inherit;font-weight:600;min-height:48px;padding:10px 18px;bor
 .kasten{background:var(--flaeche);border-radius:20px;padding:14px 16px;margin:0 0 12px}
 .hinweis{background:#dcebf3;border-radius:20px;padding:12px 16px;margin:0 0 12px}.hinweis p{margin:0 0 6px}.hinweis button{min-height:44px;margin-top:4px}
 /* Wettkampf und Wochenziele */
-.szene{position:relative;margin:-16px -16px 16px;padding:18px 16px 78px;min-height:230px;overflow:hidden;color:#fff;background:#1d6fa3}
+.szene{position:relative;margin:-16px -16px 16px;padding:18px 16px 62px;overflow:hidden;color:#fff;background:#1d6fa3}.szene.gross{padding-bottom:78px;min-height:230px}
+.szene h1{text-shadow:0 1px 5px #0d3b56}.szene .kopf{margin:0;min-height:48px}.szene.gross .kopf{margin-bottom:14px}
+.lob{background:var(--haupt);color:#fff;border-radius:20px;padding:14px 18px;margin:0 0 14px;font-size:19px;line-height:1.35}.lob p{margin:0}.lob b{display:block;margin-bottom:3px}
 .szene>svg{position:absolute;inset:0;width:100%;height:100%}.szene>.kopf,.wettkampf{position:relative}.szene .knopf{background:#fff;border-color:#fff;color:var(--haupt)}
 .wettkampf{display:flex;align-items:center;gap:14px;min-height:48px;color:#fff;text-shadow:0 1px 5px #0d3b56;line-height:1.3}.wettkampf:has(b){text-decoration:none}
 .wettkampf b{font-size:58px;line-height:1;letter-spacing:-.02em}.wettkampf span{overflow-wrap:anywhere}
 .symbol{display:inline-grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:var(--f);color:#fff}.symbol svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-h1 .symbol{margin-right:12px;vertical-align:middle}h2 .symbol{width:34px;height:34px;margin-right:10px;vertical-align:middle}h2 .symbol svg{width:20px;height:20px}
+h1 .symbol{margin-right:12px;text-shadow:none;box-shadow:0 0 0 2px #fff;vertical-align:middle}h2 .symbol{width:34px;height:34px;margin-right:10px;vertical-align:middle}h2 .symbol svg{width:20px;height:20px}
 .ziel{margin:0 0 12px}.ziel:last-child{margin:0}.ziel div:first-child{display:flex;justify-content:space-between;gap:8px}
 
 .kasten,.liste,table{box-shadow:0 2px 10px #5a4a2414}
@@ -81,10 +83,11 @@ input:focus,select:focus,textarea:focus{outline:3px solid #1b6ef3;outline-offset
 #leiste a[aria-current]{color:var(--haupt);font-weight:700}
 #leiste svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#leiste a:last-child svg{stroke-width:4}
 #testleiste{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#3b2a63;color:#fff;padding:6px 16px;font-size:15px}#testleiste button{min-height:44px;padding:4px 14px;border-color:#fff;background:transparent;color:#fff}
-#meldung{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));margin:auto;max-width:420px;background:var(--text);color:#fff;border-radius:12px;padding:12px 16px;text-align:center}#meldung:empty{display:none}
+#meldung{pointer-events:none;position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));margin:auto;max-width:420px;background:var(--text);color:#fff;border-radius:12px;padding:12px 16px;text-align:center}#meldung:empty{display:none}
 dialog{border:0;border-radius:18px;padding:20px;width:min(92vw,400px);color:inherit}dialog::backdrop{background:#0b1a1dA0}dialog h2{margin-top:0}
 .halb{table-layout:fixed}
 @media(max-width:350px){body{font-size:15px}.wahl label{font-size:14px}.liste .knopf{padding:6px 8px;margin-right:8px}}
+@media(prefers-reduced-motion:no-preference){.lob{animation:lob .35s ease-out}@keyframes lob{from{opacity:0;transform:translateY(10px)}}}
 </style>
 </head>
 <body>
@@ -202,6 +205,47 @@ const Logik = (() => {
   // ---- Wettkampf ----
   const zielGesamt = (w) => DISZIPLINEN.reduce((s, d) => s + w[d].zeit, w.wechsel);
 
+  // ---- Motivation ----
+  const SPRUECHE = {
+    alle: [
+      'Stark, wieder eine Einheit im Kasten!', 'Dranbleiben zahlt sich aus. Weiter so!', 'Du hast es durchgezogen. Respekt!',
+      'Jede Einheit bringt dich näher ans Ziel.', 'Das war Arbeit. Jetzt darfst du stolz sein.', 'Im Training gesät, am Wettkampftag geerntet.',
+      'Wer trainiert, hat schon halb gewonnen.', 'Ein Haken mehr, eine Ausrede weniger.', 'So baut man Form auf: Schritt für Schritt.',
+      'Gut gemacht! Gönn dir jetzt eine Pause.', 'Dein Wettkampf-Ich sagt danke.', 'Läuft bei dir!',
+    ],
+    schwimmen: ['Zug um Zug besser. Stark geschwommen!', 'Das Wasser kennt dich langsam. Weiter so!', 'Bahn für Bahn zum Ziel. Klasse!'],
+    rad: ['Da haben die Pedale geglüht!', 'Kilometer in den Beinen sind Gold wert.', 'Starker Tritt! Die Straße gehört dir.'],
+    lauf: ['Schritt für Schritt Richtung Ziellinie!', 'Deine Laufschuhe hatten einen guten Tag.', 'Sauber gelaufen! Das macht Ausdauer.'],
+    koppel: ['Rad und Lauf am Stück: Das ist Triathlon!', 'Wechsel geübt, Beine gestählt. Klasse!', 'Koppeln ist hart. Du hast es gemacht!'],
+    kraft: ['Kraft ist das Fundament. Gut gebaut!', 'Starker Körper, starker Wettkampf.', 'Die Muskeln merken sich das!'],
+    dehnen: ['Beweglich bleiben lohnt sich. Gut gemacht!', 'Dein Körper dankt es dir.', 'Auch das gehört zum Training. Klasse!'],
+    schwer: [
+      'Nicht jeder Tag ist leicht. Du warst trotzdem da.', 'Auch zähe Einheiten zählen. Erhol dich gut!',
+      'Schwere Einheit, starker Wille. Die nächste wird leichter.', 'Schlechte Tage gehören dazu. Gönn dir Ruhe.', 'Hake es ab und ruh dich aus. Das hast du dir verdient.',
+    ],
+  };
+  // Liefert einen Spruch, der zuletzt nicht dran war, und vorweg, falls es stimmt, einen Erfolg.
+  // t ist schon in trainings enthalten. zuletzt: die vorher gezeigten Sprüche.
+  function motivation({ trainings, wochenziele }, t, heute, zuletzt = [], zufall = Math.random) {
+    const topf = t.ist.gefuehl && t.ist.gefuehl <= 2 ? SPRUECHE.schwer : [...SPRUECHE.alle, ...SPRUECHE[t.sport]];
+    const gesperrt = zuletzt.slice(-Math.min(zuletzt.length, topf.length - 1, 10));
+    const frei = topf.filter((s) => !gesperrt.includes(s));
+    const spruch = frei[Math.floor(zufall() * frei.length)];
+    const andere = trainings.filter((x) => x.id !== t.id);
+    let erfolg = '';
+    if (!andere.some((x) => x.ist)) erfolg = 'Dein erstes Training ist eingetragen!';
+    const vorher = wochenstand(andere, heute), jetzt = wochenstand(trainings, heute);
+    const voll = DISZIPLINEN.filter((d) => wochenziele[d] && vorher[d] < wochenziele[d] && jetzt[d] >= wochenziele[d]);
+    if (!erfolg && voll.length) erfolg = `Wochenziel geschafft: ${voll.map((d) => SPORT[d]).join(' und ')}!`;
+    if (!erfolg && DISZIPLINEN.includes(t.sport)) {
+      const alt = vergleichsliste(andere, t.sport), w = t.ist.werte, neu = tempo(t.sport, w.distanz, w.dauer);
+      // Erst ab drei früheren Trainings ist eine Bestleistung eine Aussage wert.
+      if (alt.length >= 3 && alt.every((x) => x.distanz < w.distanz)) erfolg = `Deine bisher längste Strecke: ${fmtDistanz(t.sport, w.distanz)}!`;
+      else if (alt.length >= 3 && alt.every((x) => schneller(t.sport, neu, x.tempo))) erfolg = `Dein bisher schnellstes Tempo: ${fmtTempo(t.sport, neu)}!`;
+    }
+    return { erfolg, spruch };
+  }
+
   // ---- GPX ----
   // abschnitte: Listen von Punkten {lat, lon, hoehe, zeit (ms), puls}; fehlende Werte sind null.
   // Nicht zur Dauer zählen Lücken zwischen Abschnitten und Stillstand über eine Minute.
@@ -316,7 +360,7 @@ const Logik = (() => {
   return {
     SPORT, DISZIPLINEN, SMILEYS, TEMPO_EINHEIT, alsTag, plusTage, tageBis, montag, istTag, fmtTag, liesDistanz, zahl, fmtKm,
     fmtDistanz, uhr, fmtDauer, tempo, tempoZahl, fmtTempo, schneller, tempoUrteil, gesamtdauer, teile,
-    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, gpxWerte, gpxSport, sicherungVeraltet, leer, sicherungsdatei,
+    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, SPRUECHE, motivation, gpxWerte, gpxSport, sicherungVeraltet, leer, sicherungsdatei,
     pruefeInhalt, liesSicherung,
   };
 })();
@@ -374,7 +418,7 @@ const Speicher = (() => {
 <script>
 'use strict';
 {
-  const VERSION = '3';
+  const VERSION = '4';
   const L = Logik;
   const { SPORT, DISZIPLINEN, SMILEYS } = L;
   const $ = (id) => document.getElementById(id);
@@ -384,6 +428,7 @@ const Speicher = (() => {
   const FEHLT = '<span class="fehlt">fehlt</span>';
   const vergleich = { sport: null, wert: 'tempo', a: null, b: null };
   let gezeigterTag = heute();
+  let lob = null; // {id, erfolg, spruch}: nur direkt nach dem Eintragen sichtbar
 
   // ---- Meldungen und Rückfragen ----
   let meldungUhr;
@@ -419,7 +464,7 @@ const Speicher = (() => {
   };
   const symbol = (s) => `<span class="symbol" style="--f:var(--${s})"><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOLE[s]}</svg></span>`;
   // Wasser, Straße und Berge: die drei Disziplinen als Kopfbild der Startseite.
-  const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
+  const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="none"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
   const smiley = (n) => (n ? `<span class="smiley" role="img" aria-label="Gefühl: ${SMILEYS[n - 1].t}">${SMILEYS[n - 1].z}</span>` : FEHLT);
   function kurz(t) {
     const w = (t.ist || t.plan).werte;
@@ -439,7 +484,7 @@ const Speicher = (() => {
       ${!t.ist && t.datum <= heute() ? `<a class="knopf" href="#abhaken-${t.id}" aria-label="${SPORT[t.sport]} vom ${L.fmtTag(t.datum)} abhaken">Abhaken</a>` : ''}</li>`;
   }
   const liste = (ts) => `<ul class="liste">${ts.map(eintrag).join('')}</ul>`;
-  const kopf = (titel, knopf = '') => `<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>`;
+  const kopf = (titel, knopf = '', mehr = '') => `<div class="szene${mehr ? ' gross' : ''}">${LANDSCHAFT}<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>${mehr}</div>`;
   const NEU = '<a class="knopf haupt" href="#neu">+ Training</a>';
 
   function zielbalken() {
@@ -477,7 +522,7 @@ const Speicher = (() => {
       html += '<h2>Trainings diese Woche</h2>';
       html += inWoche.length ? liste(inWoche) : '<p class="kasten">Diese Woche steht noch kein Training an.</p>';
       if (alt.length) html += `<h2>Noch offen von früher</h2>${liste(alt)}`;
-      return `<div class="szene">${LANDSCHAFT}${kopf('Aktuelle Woche', NEU)}${countdown}</div>${html}`;
+      return kopf('Aktuelle Woche', NEU, countdown) + html;
     },
 
     trainings() {
@@ -515,6 +560,7 @@ const Speicher = (() => {
       const beide = t.plan && t.ist;
       const zelle = (x) => (x == null ? '<span class="fehlt">–</span>' : x);
       let html = kopf(`${symbol(t.sport)}${SPORT[t.sport]}`);
+      if (lob) html += `<div class="lob" role="status">${lob.erfolg ? `<b>${lob.erfolg}</b>` : ''}<p>${lob.spruch}</p></div>`;
       html += `<p class="stand ${t.ist ? 'fertig' : 'offen'}">${t.ist ? '✓ erledigt' : t.datum < heute() ? 'offen, noch nicht abgehakt' : 'geplant'}</p>`;
       if (!t.ist) html += `<div class="knoepfe" style="margin:0 0 14px"><a class="knopf haupt" href="#abhaken-${t.id}">Abhaken</a></div>`;
       html += `<table>${beide ? '<thead><tr><th scope="col"></th><th scope="col">Geplant</th><th scope="col">Erledigt</th></tr></thead>' : ''}<tbody>${
@@ -797,14 +843,20 @@ const Speicher = (() => {
         werte, puls, hoehe: hatHoehe ? hoehe : null, anstrengung: Number($('anstrengung').value) || null, gefuehl: form.gefuehl, notiz: $('notiz').value.trim(),
       };
       const id = form.training?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      let neuesLob = null;
       const ok = aendern((d) => {
         let t = d.trainings.find((x) => x.id === id);
         if (!t) { t = { id, angelegt: Date.now(), plan: null, ist: null }; d.trainings.push(t); }
         t.sport = s;
         t.datum = datum;
         if (plan) t.plan = { datum, werte }; else t.ist = ist;
+        if (!plan && form.art !== 'aendern') {
+          const zuletzt = d.meta.sprueche || [];
+          neuesLob = { id, ...L.motivation(d, t, heute(), zuletzt) };
+          d.meta.sprueche = [...zuletzt, neuesLob.spruch].slice(-10);
+        }
       });
-      if (ok) { gehe(`training-${id}`); melde('Gespeichert'); }
+      if (ok) { lob = neuesLob; gehe(`training-${id}`); if (!lob) melde('Gespeichert'); }
     },
     wettkampf() {
       if (!pruefe(pflichtfelder('wettkampf'))) return;
@@ -950,6 +1002,7 @@ const Speicher = (() => {
   function zeige(neueSeite = true) {
     const [name, id] = (location.hash.slice(1) || 'woche').split('-');
     const seite = Object.hasOwn(ansichten, name) ? name : 'woche';
+    if (lob && !(seite === 'training' && id === lob.id)) lob = null;
     ansicht.innerHTML = ansichten[seite](id);
     gezeigterTag = heute();
     aktualisiere();

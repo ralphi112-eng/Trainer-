@@ -237,7 +237,7 @@ test('Testfassung: Beispieldaten, eigener Speicher, Feedback', async () => {
   await p.evaluate(() => { navigator.share = undefined; });
   await p.click('#feedback-senden');
   await p.waitForSelector('text=Kopiert');
-  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 3 \(Testfassung\)\nKnopf zu klein/);
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 4 \(Testfassung\)\nKnopf zu klein/);
   assert.deepEqual(p.fehler, []);
 });
 
@@ -278,4 +278,35 @@ test('A4: GPX ohne Zeit und Sportart, falsche Sportart beim Abhaken', async () =
   await waehle(p, gpx('running', punkte()));
   await p.waitForSelector('text=Die Datei enthält Laufen, geplant war Rad');
   assert.deepEqual(p.fehler, []);
+});
+
+test('A11/A12: Landschaft auf allen Seiten, Spruch nur direkt nach dem Eintragen', async () => {
+  const p = await start();
+  const plan = await neu(p, 'rad', '2026-12-23', { distKm: '30', dauer: ['1', '', ''] }, 'plan');
+  assert.equal(await p.locator('.lob').count(), 0);
+  await p.goto(`${url}#abhaken-${plan}`);
+  await speichern(p);
+  await fertig(p, /#training-/);
+  const eins = await text(p, '.lob p');
+  assert.match(await text(p, '.lob b'), /erstes Training/);
+  const id = await neu(p, 'rad', '2026-12-22', { distKm: '20', dauer: ['1', '', ''] });
+  assert.notEqual(await text(p, '.lob p'), eins);
+  await p.goto(`${url}#aendern-${id}`);
+  await speichern(p);
+  await fertig(p, /#training-/);
+  assert.equal(await p.locator('.lob').count(), 0);
+  await p.reload();
+  assert.equal(await p.locator('.lob').count(), 0);
+  for (const s of ['woche', 'trainings', `training-${id}`, 'neu', `aendern-${id}`, 'vergleich', 'ziele', 'wettkampf', 'wochenziele', 'mehr', 'training-gibtsnicht']) {
+    await p.goto(`${url}#${s}`);
+    assert.equal(await p.locator('.szene svg').first().isVisible(), true, s);
+  }
+  assert.deepEqual(p.fehler, []);
+});
+
+test('F1: Eine Meldung verdeckt keine Knöpfe', async () => {
+  const p = await start();
+  await neu(p, 'rad', '2026-12-23', { distKm: '30' }, 'plan');
+  assert.equal(await text(p, '#meldung'), 'Gespeichert');
+  assert.equal(await p.evaluate(() => { const r = document.getElementById('meldung').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id; }) === 'meldung', false);
 });

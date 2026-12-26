@@ -98,6 +98,47 @@ const Logik = (() => {
   // ---- Wettkampf ----
   const zielGesamt = (w) => DISZIPLINEN.reduce((s, d) => s + w[d].zeit, w.wechsel);
 
+  // ---- Motivation ----
+  const SPRUECHE = {
+    alle: [
+      'Stark, wieder eine Einheit im Kasten!', 'Dranbleiben zahlt sich aus. Weiter so!', 'Du hast es durchgezogen. Respekt!',
+      'Jede Einheit bringt dich näher ans Ziel.', 'Das war Arbeit. Jetzt darfst du stolz sein.', 'Im Training gesät, am Wettkampftag geerntet.',
+      'Wer trainiert, hat schon halb gewonnen.', 'Ein Haken mehr, eine Ausrede weniger.', 'So baut man Form auf: Schritt für Schritt.',
+      'Gut gemacht! Gönn dir jetzt eine Pause.', 'Dein Wettkampf-Ich sagt danke.', 'Läuft bei dir!',
+    ],
+    schwimmen: ['Zug um Zug besser. Stark geschwommen!', 'Das Wasser kennt dich langsam. Weiter so!', 'Bahn für Bahn zum Ziel. Klasse!'],
+    rad: ['Da haben die Pedale geglüht!', 'Kilometer in den Beinen sind Gold wert.', 'Starker Tritt! Die Straße gehört dir.'],
+    lauf: ['Schritt für Schritt Richtung Ziellinie!', 'Deine Laufschuhe hatten einen guten Tag.', 'Sauber gelaufen! Das macht Ausdauer.'],
+    koppel: ['Rad und Lauf am Stück: Das ist Triathlon!', 'Wechsel geübt, Beine gestählt. Klasse!', 'Koppeln ist hart. Du hast es gemacht!'],
+    kraft: ['Kraft ist das Fundament. Gut gebaut!', 'Starker Körper, starker Wettkampf.', 'Die Muskeln merken sich das!'],
+    dehnen: ['Beweglich bleiben lohnt sich. Gut gemacht!', 'Dein Körper dankt es dir.', 'Auch das gehört zum Training. Klasse!'],
+    schwer: [
+      'Nicht jeder Tag ist leicht. Du warst trotzdem da.', 'Auch zähe Einheiten zählen. Erhol dich gut!',
+      'Schwere Einheit, starker Wille. Die nächste wird leichter.', 'Schlechte Tage gehören dazu. Gönn dir Ruhe.', 'Hake es ab und ruh dich aus. Das hast du dir verdient.',
+    ],
+  };
+  // Liefert einen Spruch, der zuletzt nicht dran war, und vorweg, falls es stimmt, einen Erfolg.
+  // t ist schon in trainings enthalten. zuletzt: die vorher gezeigten Sprüche.
+  function motivation({ trainings, wochenziele }, t, heute, zuletzt = [], zufall = Math.random) {
+    const topf = t.ist.gefuehl && t.ist.gefuehl <= 2 ? SPRUECHE.schwer : [...SPRUECHE.alle, ...SPRUECHE[t.sport]];
+    const gesperrt = zuletzt.slice(-Math.min(zuletzt.length, topf.length - 1, 10));
+    const frei = topf.filter((s) => !gesperrt.includes(s));
+    const spruch = frei[Math.floor(zufall() * frei.length)];
+    const andere = trainings.filter((x) => x.id !== t.id);
+    let erfolg = '';
+    if (!andere.some((x) => x.ist)) erfolg = 'Dein erstes Training ist eingetragen!';
+    const vorher = wochenstand(andere, heute), jetzt = wochenstand(trainings, heute);
+    const voll = DISZIPLINEN.filter((d) => wochenziele[d] && vorher[d] < wochenziele[d] && jetzt[d] >= wochenziele[d]);
+    if (!erfolg && voll.length) erfolg = `Wochenziel geschafft: ${voll.map((d) => SPORT[d]).join(' und ')}!`;
+    if (!erfolg && DISZIPLINEN.includes(t.sport)) {
+      const alt = vergleichsliste(andere, t.sport), w = t.ist.werte, neu = tempo(t.sport, w.distanz, w.dauer);
+      // Erst ab drei früheren Trainings ist eine Bestleistung eine Aussage wert.
+      if (alt.length >= 3 && alt.every((x) => x.distanz < w.distanz)) erfolg = `Deine bisher längste Strecke: ${fmtDistanz(t.sport, w.distanz)}!`;
+      else if (alt.length >= 3 && alt.every((x) => schneller(t.sport, neu, x.tempo))) erfolg = `Dein bisher schnellstes Tempo: ${fmtTempo(t.sport, neu)}!`;
+    }
+    return { erfolg, spruch };
+  }
+
   // ---- GPX ----
   // abschnitte: Listen von Punkten {lat, lon, hoehe, zeit (ms), puls}; fehlende Werte sind null.
   // Nicht zur Dauer zählen Lücken zwischen Abschnitten und Stillstand über eine Minute.
@@ -212,7 +253,7 @@ const Logik = (() => {
   return {
     SPORT, DISZIPLINEN, SMILEYS, TEMPO_EINHEIT, alsTag, plusTage, tageBis, montag, istTag, fmtTag, liesDistanz, zahl, fmtKm,
     fmtDistanz, uhr, fmtDauer, tempo, tempoZahl, fmtTempo, schneller, tempoUrteil, gesamtdauer, teile,
-    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, gpxWerte, gpxSport, sicherungVeraltet, leer, sicherungsdatei,
+    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, SPRUECHE, motivation, gpxWerte, gpxSport, sicherungVeraltet, leer, sicherungsdatei,
     pruefeInhalt, liesSicherung,
   };
 })();
