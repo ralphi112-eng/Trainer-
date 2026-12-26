@@ -1,6 +1,6 @@
 'use strict';
 {
-  const VERSION = '4';
+  const VERSION = '5';
   const L = Logik;
   const { SPORT, DISZIPLINEN, SMILEYS } = L;
   const $ = (id) => document.getElementById(id);
@@ -8,7 +8,9 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const heute = () => L.alsTag(new Date());
   const FEHLT = '<span class="fehlt">fehlt</span>';
-  const vergleich = { sport: null, wert: 'tempo', a: null, b: null };
+  const vergleich = { sport: null, wert: 'tempo', hyWert: 'gesamt', a: null, b: null };
+  const uebersicht = { art: 'woche', zurueck: 0 };
+  const pulswahl = { sport: 'lauf', gruppe: 0 };
   let gezeigterTag = heute();
   let lob = null; // {id, erfolg, spruch}: nur direkt nach dem Eintragen sichtbar
 
@@ -37,6 +39,7 @@
 
   // ---- Bausteine ----
   const SYMBOLE = {
+    hyrox: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10L7.5 5.5Q7.3 3 10 3h4q2.7 0 2.5 2.5L15.5 10"/>',
     schwimmen: '<circle cx="17.5" cy="8" r="2"/><path d="M4 13l6-5.5 4.5 5.5M2 18q2.5-2.2 5 0t5 0 5 0 5 0"/>',
     rad: '<circle cx="5.5" cy="16.5" r="3.7"/><circle cx="18.5" cy="16.5" r="3.7"/><path d="M5.5 16.5l3.7-7h6.3l3 7M9.2 9.5l3.6 7 2.7-7-1-3h2.5M7.7 7h3"/>',
     lauf: '<circle cx="15" cy="4.5" r="2"/><path d="M12.5 21.5l1.2-5.5-3.2-3 2-5-4.3 1.2L7 12.5M12.5 8l3 3.5h3.5M10.5 13l-1.8 4H4.5"/>',
@@ -47,9 +50,12 @@
   const symbol = (s) => `<span class="symbol" style="--f:var(--${s})"><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOLE[s]}</svg></span>`;
   // Wasser, Straße und Berge: die drei Disziplinen als Kopfbild der Startseite.
   const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="none"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
+  const marke = (w, lang) => (w.koppel ? `<span class="marke">${lang ? 'Koppeltraining' : 'Koppel'}</span>` : w.hyrox ? '<span class="marke">Hyrox</span>' : '');
   const smiley = (n) => (n ? `<span class="smiley" role="img" aria-label="Gefühl: ${SMILEYS[n - 1].t}">${SMILEYS[n - 1].z}</span>` : FEHLT);
+  const hyName = (w) => (w.art === 'ganz' ? 'Ganzes Hyrox' : w.stationen.map((s) => L.STATIONEN.find((x) => x.k === s.k).name).join(', '));
   function kurz(t) {
     const w = (t.ist || t.plan).werte;
+    if (t.sport === 'hyrox') return [hyName(w), ...(w.dauer ? [L.fmtDauer(w.dauer)] : [])].join(' · ');
     const dist = L.teile(t.sport, w).map((p) => (t.sport === 'koppel' ? `${SPORT[p.sport]} ` : '') + L.fmtDistanz(p.sport, p.distanz));
     const dauer = L.gesamtdauer(t.sport, w);
     return [...dist, ...(dauer ? [L.fmtDauer(dauer)] : [])].join(' · ');
@@ -69,6 +75,18 @@
   const kopf = (titel, knopf = '', mehr = '') => `<div class="szene${mehr ? ' gross' : ''}">${LANDSCHAFT}<div class="kopf"><h1 tabindex="-1">${titel}</h1>${knopf}</div>${mehr}</div>`;
   const NEU = '<a class="knopf haupt" href="#neu">+ Training</a>';
 
+  // Tage bis zu Triathlon und Hyrox
+  function countdown() {
+    const { wettkampf, hyrox } = Speicher.daten, h = heute();
+    const ziele = [[wettkampf, 'Wettkampf'], [hyrox, 'Hyrox']].filter(([z]) => z).sort(([a], [b]) => (a.datum < b.datum ? -1 : 1));
+    if (!ziele.length) return '<a class="wettkampf" href="#ziele">Wettkampf eintragen</a>';
+    return ziele.map(([z, sonst]) => {
+      const n = L.tageBis(h, z.datum), name = esc(z.name || sonst), am = L.fmtTag(z.datum);
+      return `<a class="wettkampf${ziele.length > 1 ? ' klein2' : ''}" href="#ziele">${n > 0 ? `<b>${n}</b><span>${n === 1 ? 'Tag' : 'Tage'} bis: ${name}<br>${am}</span>` : `<span>${n === 0 ? `Heute: ${name}` : `${name} war am ${am}`}</span>`}</a>`;
+    }).join('');
+  }
+  const kmH = (sek) => `${Math.floor(Math.round(sek / 60) / 60)}:${String(Math.round(sek / 60) % 60).padStart(2, '0')}\u00a0Std.`;
+
   function zielbalken() {
     const { trainings, wochenziele } = Speicher.daten;
     const stand = L.wochenstand(trainings, heute());
@@ -82,7 +100,7 @@
   // ---- Ansichten ----
   const ansichten = {
     woche() {
-      const { trainings, wettkampf, meta } = Speicher.daten;
+      const { trainings, tage, meta } = Speicher.daten;
       const h = heute(), von = L.montag(h), bis = L.plusTage(von, 6);
       const kurzTag = { day: 'numeric', month: 'long' };
       const inWoche = trainings.filter((t) => t.datum >= von && t.datum <= bis).sort(L.nachDatum);
@@ -95,16 +113,15 @@
       if (L.sicherungVeraltet(meta, Date.now())) {
         html += `<div class="hinweis" id="sicherung-alt"><p>${meta.gesichert ? `Letzte Sicherung: ${L.fmtTag(L.alsTag(new Date(meta.gesichert)))}. Seitdem hat sich etwas geändert.` : 'Deine Daten sind noch nicht gesichert.'}</p><button type="button" data-tun="sichern">Jetzt sichern</button></div>`;
       }
-      let countdown = '<a class="wettkampf" href="#wettkampf">Wettkampf eintragen</a>';
-      if (wettkampf) {
-        const n = L.tageBis(h, wettkampf.datum), name = esc(wettkampf.name || 'Wettkampf'), am = L.fmtTag(wettkampf.datum);
-        countdown = `<a class="wettkampf" href="#ziele">${n > 0 ? `<b>${n}</b><span>${n === 1 ? 'Tag' : 'Tage'} bis: ${name}<br>${am}</span>` : `<span>${n === 0 ? `Heute: ${name}` : `${name} war am ${am}`}</span>`}</a>`;
-      }
+      const last = L.belastung(trainings, h);
+      if (last.warnung) html += `<div class="hinweis" id="belastung-warnung"><p><b>Viel auf einmal</b></p><p>Diese Woche liegst du ${last.prozent} % über dem Schnitt der letzten vier Wochen. Achte auf Erholung.</p><p><a href="#belastung">Belastung ansehen</a></p></div>`;
       html += `<p class="klein">${L.fmtTag(von, kurzTag)} bis ${L.fmtTag(bis, kurzTag)}</p>${zielbalken()}`;
       html += '<h2>Trainings diese Woche</h2>';
       html += inWoche.length ? liste(inWoche) : '<p class="kasten">Diese Woche steht noch kein Training an.</p>';
       if (alt.length) html += `<h2>Noch offen von früher</h2>${liste(alt)}`;
-      return kopf('Aktuelle Woche', NEU, countdown) + html;
+      const heuteEintrag = tage.some((t) => t.datum === h);
+      html += `<div class="knoepfe stapel"><a class="knopf" href="#kopieren">Woche kopieren</a><a class="knopf" href="#tag${heuteEintrag ? `-${h.replaceAll('-', '')}` : ''}">Schlaf und Beschwerden ${heuteEintrag ? 'von heute ändern' : 'eintragen'}</a></div>`;
+      return kopf('Aktuelle Woche', NEU, countdown()) + html;
     },
 
     trainings() {
@@ -137,6 +154,14 @@
         je('Wechselzeit', (w) => dauer(w.wechsel));
         block('lauf', (w) => w.lauf, 'Laufen: ');
         je('Gesamtdauer', (w) => dauer(L.gesamtdauer('koppel', w)));
+      } else if (t.sport === 'hyrox') {
+        je('Art', (w) => (w.art === 'ganz' ? 'Ganzes Hyrox' : 'Einzelne Stationen'));
+        je('Gesamtdauer', (w) => dauer(w.dauer));
+        for (const x of L.HYROX_REIHE) {
+          const teil = (w) => w && L.hyroxTeile(w).find((y) => y.k === x.k);
+          if (!teil(t.plan?.werte) && !teil(t.ist?.werte)) continue;
+          je(x.name, (w) => { const y = teil(w); return y ? `${y.dauer ? `<b>${L.fmtDauer(y.dauer)}</b><br>` : ''}<span class="klein">${mengeText(x, y)}</span>` : null; });
+        }
       } else if (DISZIPLINEN.includes(t.sport)) block(t.sport, (w) => w, '');
       else je('Dauer', (w) => dauer(w.dauer));
       const beide = t.plan && t.ist;
@@ -167,35 +192,36 @@
       const { trainings } = Speicher.daten;
       if (!vergleich.sport) {
         const letzte = trainings.filter((t) => t.ist && L.teile(t.sport, t.ist.werte).length).sort(L.nachDatum).pop();
-        vergleich.sport = letzte ? L.teile(letzte.sport, letzte.ist.werte).pop().sport : 'lauf';
+        vergleich.sport = letzte?.sport === 'hyrox' ? 'hyrox' : letzte ? L.teile(letzte.sport, letzte.ist.werte).pop().sport : 'lauf';
       }
       const s = vergleich.sport, werte = L.vergleichsliste(trainings, s);
       let html = kopf('Vergleich');
-      html += auswahl('v-sport', 'Sportart', DISZIPLINEN.map((d) => [d, SPORT[d]]), s);
+      html += auswahl('v-sport', 'Sportart', [...DISZIPLINEN, 'hyrox'].map((d) => [d, SPORT[d]]), s);
+      if (s === 'hyrox') return html + hyroxVergleich(trainings);
       if (!werte.length) return `${html}<p class="kasten">Noch kein erledigtes Training in dieser Sportart.</p>`;
       html += '<h2>Verlauf</h2>';
-      html += `<div class="feld"><label for="v-wert">Wert</label><select id="v-wert">${Object.entries(MERKMALE).map(([k, m]) => `<option value="${k}"${k === vergleich.wert ? ' selected' : ''}>${m.name}</option>`).join('')}</select></div>`;
+      html += `<div class="feld"><label for="v-wert">Wert</label><select id="v-wert">${Object.entries(MERKMALE).filter(([k]) => k !== 'zeit').map(([k, m]) => `<option value="${k}"${k === vergleich.wert ? ' selected' : ''}>${m.name}</option>`).join('')}</select></div>`;
       html += `<div class="kasten verlauf">${kurve(werte, s, vergleich.wert)}</div>`;
-      html += `<ul class="liste">${werte.map((w) => `<li><a href="#training-${w.id}">${symbol(s)}<span class="zeile"><b>${L.fmtTag(w.datum)}</b>${w.koppel ? '<span class="marke">Koppeltraining</span>' : ''}</span><span>${L.fmtDistanz(s, w.distanz)} · ${L.fmtDauer(w.dauer)}</span><span class="zeile"><span>${L.fmtTempo(s, w.tempo)} · Puls ${w.puls || FEHLT}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>`;
+      html += `<ul class="liste">${werte.map((w) => `<li><a href="#training-${w.id}">${symbol(s)}<span class="zeile"><b>${L.fmtTag(w.datum)}</b>${marke(w, true)}</span><span>${L.fmtDistanz(s, w.distanz)} · ${w.dauer ? L.fmtDauer(w.dauer) : `Dauer ${FEHLT}`}</span><span class="zeile"><span>${w.tempo ? L.fmtTempo(s, w.tempo) : `Tempo ${FEHLT}`} · Puls ${w.puls || FEHLT}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>`;
       html += '<h2>Zwei Trainings direkt</h2>';
       if (werte.length < 2) return `${html}<p class="kasten">Dafür brauchst du mindestens zwei Trainings in dieser Sportart.</p>`;
       const da = (id) => werte.find((w) => w.id === id);
       const a = da(vergleich.a) || werte.at(-2), b = da(vergleich.b) || werte.at(-1);
-      const wahl = (id, name, x) => `<div class="feld"><label for="${id}">${name}</label><select id="${id}">${[...werte].reverse().map((w) => `<option value="${w.id}"${w.id === x.id ? ' selected' : ''}>${L.fmtTag(w.datum)}, ${L.fmtDistanz(s, w.distanz)}, ${L.fmtDauer(w.dauer)}${w.koppel ? ' (Koppel)' : ''}</option>`).join('')}</select></div>`;
+      const wahl = (id, name, x) => `<div class="feld"><label for="${id}">${name}</label><select id="${id}">${[...werte].reverse().map((w) => `<option value="${w.id}"${w.id === x.id ? ' selected' : ''}>${L.fmtTag(w.datum)}, ${L.fmtDistanz(s, w.distanz)}${w.dauer ? `, ${L.fmtDauer(w.dauer)}` : ''}${w.koppel ? ' (Koppel)' : w.hyrox ? ' (Hyrox)' : ''}</option>`).join('')}</select></div>`;
       html += wahl('v-a', 'Erstes Training', a) + wahl('v-b', 'Zweites Training', b);
-      const spalte = (w) => `<th scope="col">${L.fmtTag(w.datum, { day: '2-digit', month: '2-digit', year: '2-digit' })}${w.koppel ? '<br><span class="marke">Koppel</span>' : ''}</th>`;
+      const spalte = (w) => `<th scope="col">${L.fmtTag(w.datum, { day: '2-digit', month: '2-digit', year: '2-digit' })}${marke(w) ? `<br>${marke(w)}` : ''}</th>`;
       return `${html}<table id="v-tabelle"><thead><tr><th scope="col"></th>${spalte(a)}${spalte(b)}</tr></thead><tbody>${
         ['distanz', 'dauer', 'tempo', 'puls', 'gefuehl'].map((k) => `<tr><th scope="row">${MERKMALE[k].name}</th>${[a, b].map((w) => `<td>${w[k] == null ? FEHLT : k === 'gefuehl' ? smiley(w[k]) : MERKMALE[k].text(w[k], s)}</td>`).join('')}</tr>`).join('')}</tbody></table>${
-        a.koppel || b.koppel ? '<p class="klein">Beim Koppeltraining gelten Puls und Gefühl für die ganze Einheit.</p>' : ''}`;
+        [a, b].some((w) => w.koppel || w.hyrox) ? '<p class="klein">Bei Koppeltraining und Hyrox gelten Puls und Gefühl für die ganze Einheit.</p>' : ''}`;
     },
 
     ziele() {
       const { trainings, wettkampf: w } = Speicher.daten;
-      let html = `${kopf('Ziele')}<h2 style="margin-top:0">Diese Woche</h2>${zielbalken()}<a class="knopf" href="#wochenziele">Wochenziele ändern</a><h2>Wettkampf</h2>`;
-      if (!w) return `${html}<p class="kasten">Noch kein Wettkampf eingetragen.</p><a class="knopf haupt" href="#wettkampf">Wettkampf eintragen</a>`;
+      let html = `${kopf('Ziele')}<h2 style="margin-top:0">Diese Woche</h2>${zielbalken()}<a class="knopf" href="#wochenziele">Wochenziele ändern</a><h2>Triathlon</h2>`;
+      if (!w) return `${html}<p class="kasten">Noch kein Wettkampf eingetragen.</p><a class="knopf haupt" href="#wettkampf">Wettkampf eintragen</a>${hyroxZiel()}`;
       html += `<div class="kasten"><b>${esc(w.name || 'Wettkampf')}</b><br>${L.fmtTag(w.datum)}<br>Zielzeit gesamt: <b id="ziel-gesamt">${L.fmtDauer(L.zielGesamt(w))}</b> <span class="klein">(davon Wechsel ${L.fmtDauer(w.wechsel)})</span></div>`;
       for (const d of DISZIPLINEN) {
-        const noetig = L.tempo(d, w[d].distanz, w[d].zeit), alle = L.vergleichsliste(trainings, d);
+        const noetig = L.tempo(d, w[d].distanz, w[d].zeit), alle = L.vergleichsliste(trainings, d).filter((x) => !x.hyrox);
         const zeile = (name, x) => {
           const u = L.tempoUrteil(d, x.tempo, noetig);
           return `<tr><th scope="row">${name}<br>${L.fmtTag(x.datum, { day: '2-digit', month: '2-digit' })}, ${L.fmtDistanz(d, x.distanz)}${x.koppel ? ' <span class="marke">Koppel</span>' : ''}</th><td><b>${L.fmtTempo(d, x.tempo)}</b><br><span class="${u.erreicht ? 'gut' : 'mies'}">${u.text}</span></td></tr>`;
@@ -204,7 +230,7 @@
         html += `<h2>${symbol(d)}${SPORT[d]}</h2><table class="halb" id="ziel-${d}"><tbody><tr><th scope="row">Nötig im Wettkampf<br>${L.fmtDistanz(d, w[d].distanz)} in ${L.fmtDauer(w[d].zeit)}</th><td><b>${L.fmtTempo(d, noetig)}</b></td></tr>${
           letztes ? zeile('Letztes Training', letztes) + (bestes.id !== letztes.id ? zeile('Schnellstes Training', bestes) : '') : '<tr><th scope="row">Dein Training</th><td class="fehlt">noch keins erledigt</td></tr>'}</tbody></table>`;
       }
-      return `${html}<div class="knoepfe"><a class="knopf" href="#wettkampf">Wettkampf ändern</a><button type="button" class="weg" data-tun="wettkampf-loeschen">Löschen</button></div>`;
+      return `${html}<div class="knoepfe"><a class="knopf" href="#wettkampf">Wettkampf ändern</a><button type="button" class="weg" data-tun="wettkampf-loeschen">Löschen</button></div>${hyroxZiel()}`;
     },
 
     wochenziele() {
@@ -222,6 +248,99 @@
         <p class="kasten">Gesamtzeit: <b id="w-gesamt"></b></p>${ENDE}</form>`;
     },
 
+    hyrox() {
+      const z = Speicher.daten.hyrox;
+      return `${kopf('Hyrox-Wettkampf')}${LEGENDE}<form id="formular" data-art="hyrox" novalidate>${feld('h-name', 'Name', { frei: true, wert: z?.name, modus: 'text' })}${feld('h-datum', 'Termin', { typ: 'date', wert: z?.datum })}${dauerfeld('h-zeit', 'Zielzeit gesamt', z?.zeit)}${ENDE}</form>`;
+    },
+
+    auswertung: () => `${kopf('Auswertung')}<ul class="liste menue">${[
+      ['vergleich', 'Vergleich', 'Verlauf je Sportart und zwei Trainings nebeneinander'],
+      ['uebersicht', 'Wochen und Monate', 'Kilometer, Stunden und Plan gegen Ist'],
+      ['bestleistungen', 'Bestleistungen', 'Längste Strecke und schnellstes Tempo'],
+      ['belastung', 'Belastung', 'Trainingszeit pro Woche'],
+      ['puls', 'Puls und Gefühl', 'Wirst du bei gleichem Puls schneller?'],
+      ['tage', 'Schlaf und Beschwerden', 'Deine Einträge nach Datum'],
+    ].map(([z, n, t]) => `<li><a href="#${z}"><b>${n}</b><span class="klein">${t}</span></a></li>`).join('')}</ul>`,
+
+    uebersicht() {
+      const { trainings } = Speicher.daten, woche = uebersicht.art === 'woche', h = heute();
+      let von, bis, titel;
+      if (woche) {
+        von = L.plusTage(L.montag(h), -7 * uebersicht.zurueck);
+        bis = L.plusTage(von, 6);
+        titel = `${L.fmtTag(von, { day: '2-digit', month: '2-digit' })} bis ${L.fmtTag(bis, { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+      } else {
+        const m = Number(h.slice(0, 4)) * 12 + Number(h.slice(5, 7)) - 1 - uebersicht.zurueck;
+        von = `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}-01`;
+        bis = L.plusTage(`${Math.floor((m + 1) / 12)}-${String(((m + 1) % 12) + 1).padStart(2, '0')}-01`, -1);
+        titel = L.fmtTag(von, { month: 'long', year: 'numeric' });
+      }
+      const z = L.zeitraum(trainings, von, bis);
+      const zeilen = Object.entries(z.je).filter(([d, x]) => DISZIPLINEN.includes(d) || x.dauer);
+      let html = `${kopf('Wochen und Monate')}${auswahl('u-art', 'Zeitraum', [['woche', 'Woche'], ['monat', 'Monat']], uebersicht.art)}
+        <div class="blaettern"><button type="button" data-tun="blaettern" data-n="1" aria-label="${woche ? 'Woche' : 'Monat'} davor">‹</button><b id="u-titel">${titel}</b><button type="button" data-tun="blaettern" data-n="-1" aria-label="${woche ? 'Woche' : 'Monat'} danach"${uebersicht.zurueck ? '' : ' disabled'}>›</button></div>
+        <table id="u-summe"><thead><tr><th scope="col">Sportart</th><th scope="col">Strecke</th><th scope="col">Zeit</th></tr></thead><tbody>${zeilen.map(([d, x]) => `<tr><th scope="row">${SPORT[d]}</th><td>${DISZIPLINEN.includes(d) ? L.fmtKm(x.distanz) : '–'}</td><td>${kmH(x.dauer)}</td></tr>`).join('')}<tr><th scope="row"><b>Gesamt</b></th><td>${z.anzahl} ${z.anzahl === 1 ? 'Training' : 'Trainings'}</td><td><b>${kmH(z.gesamt)}</b></td></tr></tbody></table>`;
+      const notizen = [z.wechsel && 'Die Gesamtzeit enthält auch Wechselzeiten aus Koppeltrainings.', z.je.hyrox.dauer && 'Laufkilometer aus Hyrox zählen bei Laufen, die Zeit steht bei Hyrox.'].filter(Boolean);
+      if (notizen.length) html += `<p class="klein">${notizen.join(' ')}</p>`;
+      if (woche) {
+        const p = L.planGegenIst(trainings, von);
+        html += `<h2>Plan gegen Ist</h2><div class="kasten" id="u-plan"><b>${p.geplant ? `${p.geschafft} von ${p.geplant} geplant geschafft` : 'Nichts geplant'}</b>${p.geplant ? `<div class="balken" style="--f:var(--haupt)"><i style="width:${(p.geschafft / p.geplant) * 100}%"></i></div>` : ''}${p.extra ? `<p>${p.extra} zusätzlich</p>` : ''}</div>`;
+        const da = DISZIPLINEN.filter((d) => Object.values(p.km[d]).some((x) => x));
+        if (da.length) html += `<table id="u-km" class="eng"><thead><tr><th scope="col">km</th><th scope="col">Geplant</th><th scope="col">Geschafft</th><th scope="col">Zusätzlich</th></tr></thead><tbody>${da.map((d) => `<tr><th scope="row">${SPORT[d]}</th>${['plan', 'ist', 'extra'].map((k) => `<td>${L.zahl(p.km[d][k] / 1000, 1)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      }
+      return html;
+    },
+
+    belastung() {
+      const b = L.belastung(Speicher.daten.trainings, heute()), max = Math.max(...b.reihe.map((w) => w.dauer), 1);
+      let html = `${kopf('Belastung')}<p>Trainingszeit pro Woche, alle Sportarten zusammen.</p><div class="kasten" id="b-reihe">${b.reihe.map((w, i) => `<div class="ziel" style="--f:var(--haupt)"><div><span>${i === b.reihe.length - 1 ? '<b>Diese Woche</b>' : `ab ${L.fmtTag(w.montag, { day: '2-digit', month: '2-digit' })}`}</span><span>${kmH(w.dauer)}</span></div><div class="balken"><i style="width:${(w.dauer / max) * 100}%"></i></div></div>`).join('')}</div>`;
+      if (b.schnitt == null) html += '<p class="kasten">Für einen Vergleich braucht die App vier volle Wochen mit Trainings.</p>';
+      else html += `<div class="${b.warnung ? 'hinweis' : 'kasten'}"><p style="margin:0">Der Schnitt der vier Wochen davor ist <b>${kmH(b.schnitt)}</b> ${b.warnung ? `Diese Woche liegst du ${b.prozent} % darüber. Achte auf Erholung.` : 'Diese Woche liegst du nicht zu weit darüber.'}</p></div>`;
+      return `${html}<p class="klein">Die App warnt bei mehr als 30 % über dem Schnitt. Das ist ein grober Richtwert und keine medizinische Beurteilung.</p>`;
+    },
+
+    bestleistungen() {
+      const { trainings } = Speicher.daten;
+      return kopf('Bestleistungen') + DISZIPLINEN.map((d) => {
+        const b = L.bestleistungen(trainings, d);
+        const zeile = (name, x, wert) => `<li><a href="#training-${x.id}">${symbol(d)}<span class="klein">${name}</span><span class="zeile"><b>${wert}</b>${marke(x)}</span><span class="klein">${L.fmtTag(x.datum)}</span></a></li>`;
+        return `<h2>${SPORT[d]}</h2>${b.laengste ? `<ul class="liste" id="best-${d}">${zeile('Längste Strecke', b.laengste, L.fmtDistanz(d, b.laengste.distanz))}${zeile('Schnellstes Tempo', b.schnellste, L.fmtTempo(d, b.schnellste.tempo))}</ul>` : '<p class="kasten">Noch kein erledigtes Training.</p>'}`;
+      }).join('') + '<p class="klein">Das Tempo ist der Durchschnitt des ganzen Trainings. Läufe aus Hyrox zählen hier nicht.</p>';
+    },
+
+    puls() {
+      const s = pulswahl.sport, gruppen = L.pulsgruppen(Speicher.daten.trainings, s);
+      let html = `${kopf('Puls und Gefühl')}${auswahl('p-sport', 'Sportart', DISZIPLINEN.map((d) => [d, SPORT[d]]), s)}`;
+      const fuss = '<p class="klein">Verglichen werden Trainings mit höchstens 5 Schlägen Unterschied. Koppeltraining und Hyrox fehlen, weil ihr Puls für die ganze Einheit gilt. Strecke, Höhenmeter und Wetter sind nicht herausgerechnet.</p>';
+      if (!gruppen.length) return `${html}<p class="kasten">Noch zu wenige Trainings: Du brauchst mindestens drei mit ähnlichem Puls.</p>${fuss}`;
+      const g = gruppen[pulswahl.gruppe] || gruppen[0], bereich = (x) => (x.von === x.bis ? `${x.von}` : `${x.von} bis ${x.bis}`);
+      if (gruppen.length > 1) html += `<div class="feld"><label for="p-gruppe">Pulsbereich</label><select id="p-gruppe">${gruppen.map((x, i) => `<option value="${i}"${x === g ? ' selected' : ''}>${bereich(x)} (${x.liste.length} Trainings)</option>`).join('')}</select></div>`;
+      const satzTrend = g.trend.richtung === 'gleich' ? 'Dein Tempo ist etwa gleich geblieben.' : `Du bist ${g.trend.richtung} geworden: rund ${L.fmtTempo(s, g.trend.diff)}.`;
+      html += `<div class="kasten" id="p-trend"><b>Bei Puls ${bereich(g)}</b><p style="margin-bottom:0">${satzTrend}</p></div><div class="kasten verlauf">${kurve(g.liste, s, 'tempo')}</div>`;
+      return `${html}<ul class="liste">${g.liste.map((w) => `<li><a href="#training-${w.id}">${symbol(s)}<b>${L.fmtTag(w.datum)}</b><span class="zeile"><span>${L.fmtTempo(s, w.tempo)} · Puls ${w.puls}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>${fuss}`;
+    },
+
+    tage() {
+      const tage = [...Speicher.daten.tage].sort((a, b) => (a.datum < b.datum ? 1 : -1));
+      return `${kopf('Schlaf und Beschwerden', '<a class="knopf" href="#tag">+ Eintrag</a>')}${tage.length ? `<ul class="liste menue">${tage.map((t) => `<li><a href="#tag-${t.datum.replaceAll('-', '')}"><span class="zeile"><b>${L.fmtTag(t.datum)}</b><span>${t.schlaf != null ? `${L.zahl(t.schlaf, 2)}\u00a0Std. Schlaf` : ''}</span></span>${t.beschwerden ? `<span class="notiz">${esc(t.beschwerden)}</span>` : ''}</a></li>`).join('')}</ul>` : '<p class="kasten">Noch keine Einträge.</p>'}<p class="klein">Die App wertet das nicht medizinisch aus. Hast du länger Beschwerden, frag eine Ärztin oder einen Arzt.</p>`;
+    },
+    tag(id) {
+      const t = Speicher.daten.tage.find((x) => x.datum.replaceAll('-', '') === id);
+      return `${kopf(t ? 'Eintrag ändern' : 'Neuer Eintrag')}${LEGENDE}<form id="formular" data-art="tag" data-alt="${t?.datum ?? ''}" novalidate>${feld('t-datum', 'Datum', { typ: 'date', wert: t?.datum ?? heute() })}${feld('t-schlaf', 'Schlaf', { frei: true, einheit: 'Stunden', wert: t?.schlaf == null ? '' : String(t.schlaf).replace('.', ',') })}<div class="feld"><label for="t-text">Beschwerden <small>(freiwillig)</small></label><textarea id="t-text" rows="3">${esc(t?.beschwerden ?? '')}</textarea></div>${ENDE}</form>${t ? `<div class="knoepfe"><button type="button" class="weg" data-tun="tag-loeschen" data-id="${t.datum}">Eintrag löschen</button></div>` : ''}`;
+    },
+
+    kopieren() {
+      const { trainings } = Speicher.daten, mo = L.montag(heute());
+      const quellen = [...new Set(trainings.filter((t) => t.plan).map((t) => L.montag(t.plan.datum)))].sort().reverse();
+      if (!quellen.length) return `${kopf('Woche kopieren')}<p class="kasten">Es gibt noch keine geplanten Trainings.</p>`;
+      const name = (w) => `${w === mo ? 'Diese Woche: ' : w === L.plusTage(mo, 7) ? 'Nächste Woche: ' : ''}${L.fmtTag(w, { day: '2-digit', month: '2-digit' })} bis ${L.fmtTag(L.plusTage(w, 6), { day: '2-digit', month: '2-digit', year: '2-digit' })}`;
+      const von = quellen.includes(mo) ? mo : quellen[0];
+      const ziele = Array.from({ length: 27 }, (_, i) => L.plusTage(mo, 7 * i)), nach = L.plusTage(von < mo ? mo : von, von < mo ? 0 : 7);
+      const opt = (w, x) => `<option value="${w}"${w === x ? ' selected' : ''}>${name(w)}</option>`;
+      return `${kopf('Woche kopieren')}<p>Übernommen werden alle geplanten Trainings der Woche, auch schon abgehakte. Ergebnisse kommen nicht mit.</p><form id="formular" data-art="kopieren" novalidate><div class="feld"><label for="k-von">Diese Woche kopieren</label><select id="k-von">${quellen.map((w) => opt(w, von)).join('')}</select></div><ul class="kasten" id="k-liste"></ul>
+        <div class="feld" data-feld="k-nach"><label for="k-nach">In diese Woche</label><select id="k-nach">${ziele.map((w) => opt(w, nach)).join('')}</select><p class="fehler" id="k-nach-f"></p></div><div class="knoepfe"><button type="button" data-tun="zurueck">Abbrechen</button><button class="haupt">Kopieren</button></div></form>`;
+    },
+
     mehr() {
       const { meta } = Speicher.daten;
       return `${kopf('Mehr')}<h2 style="margin-top:0">Daten sichern</h2><div class="kasten"><p style="margin-top:0">Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig in eine Datei, zum Beispiel über „In Dateien sichern“.</p><p id="letzte-sicherung"><b>Letzte Sicherung:</b> ${meta.gesichert ? `${L.fmtTag(L.alsTag(new Date(meta.gesichert)))}, ${new Date(meta.gesichert).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch keine'}</p>
@@ -229,7 +348,42 @@
         <h2>Feedback</h2><button type="button" data-tun="feedback">Feedback geben</button><p class="klein" style="margin-top:28px">Trainer, Version ${VERSION}${window.TRAINER_TEST ? ' (Testfassung)' : ''}</p>`;
     },
   };
+  const mengeText = (x, y) => `${L.zahl(y.menge)}\u00a0${x.einheit}${y.kg ? `, ${L.zahl(y.kg, 1)}\u00a0kg` : ''}`;
   const nichtDa = () => `${kopf('Nicht gefunden')}<p class="kasten">Dieses Training gibt es nicht mehr.</p><a class="knopf" href="#trainings">Zu den Trainings</a>`;
+
+  function hyroxZiel() {
+    const { hyrox: z, trainings } = Speicher.daten, titel = `<h2>${symbol('hyrox')}Hyrox</h2>`;
+    if (!z) return `${titel}<p class="kasten">Noch kein Hyrox-Wettkampf eingetragen.</p><a class="knopf" href="#hyrox">Hyrox eintragen</a>`;
+    const alle = L.hyroxListe(trainings, 'gesamt').filter((x) => x.voll);
+    const zeile = (name, x) => {
+      const d = x.zeit - z.zeit;
+      return `<tr><th scope="row">${name}<br>${L.fmtTag(x.datum, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th><td><b>${L.fmtDauer(x.zeit)}</b><br><span class="${d <= 0 ? 'gut' : 'mies'}">${d === 0 ? 'genau die Zielzeit' : `${L.fmtDauer(Math.abs(d))} ${d < 0 ? 'schneller' : 'langsamer'} als das Ziel`}</span></td></tr>`;
+    };
+    const letztes = alle.at(-1), bestes = alle.reduce((m, x) => (!m || x.zeit < m.zeit ? x : m), null);
+    return `${titel}<div class="kasten"><b>${esc(z.name || 'Hyrox')}</b><br>${L.fmtTag(z.datum)}</div><table class="halb" id="ziel-hyrox"><tbody><tr><th scope="row">Zielzeit</th><td><b>${L.fmtDauer(z.zeit)}</b></td></tr>${letztes ? zeile('Letztes ganzes Hyrox', letztes) + (bestes.id !== letztes.id ? zeile('Schnellstes ganzes Hyrox', bestes) : '') : '<tr><th scope="row">Dein Training</th><td class="fehlt">noch kein ganzes Hyrox mit den Wettkampfstrecken</td></tr>'}</tbody></table><div class="knoepfe"><a class="knopf" href="#hyrox">Hyrox ändern</a><button type="button" class="weg" data-tun="hyrox-loeschen">Löschen</button></div>`;
+  }
+  function hyroxVergleich(trainings) {
+    const alle = trainings.filter((t) => t.ist && t.sport === 'hyrox').sort(L.nachDatum);
+    if (!alle.length) return '<p class="kasten">Noch kein erledigtes Hyrox-Training.</p>';
+    const werte = L.hyroxWerte(trainings);
+    if (!werte.some((w) => w.wert === vergleich.hyWert)) vergleich.hyWert = 'gesamt';
+    const punkte = L.hyroxListe(trainings, vergleich.hyWert);
+    let html = `<h2>Verlauf</h2><div class="feld"><label for="v-hy">Wert</label><select id="v-hy">${werte.map((w) => `<option value="${w.wert}"${w.wert === vergleich.hyWert ? ' selected' : ''}>${w.name}</option>`).join('')}</select></div>`;
+    html += punkte.length ? `<div class="kasten verlauf">${kurve(punkte, 'hyrox', 'zeit')}</div><ul class="liste">${punkte.map((p) => `<li><a href="#training-${p.id}">${symbol('hyrox')}<span class="zeile"><b>${L.fmtTag(p.datum)}</b><span class="klein">${p.ganz ? 'Ganzes Hyrox' : 'Einzeln'}</span></span><span>${L.fmtDauer(p.zeit)}${p.kg ? ` · ${L.zahl(p.kg, 1)}\u00a0kg` : ''}</span>${p.ganz && !p.voll && vergleich.hyWert === 'gesamt' ? '<span class="klein">mit geänderten Strecken</span>' : ''}</a></li>`).join('')}</ul>` : '<p class="kasten">Noch kein ganzes Hyrox. Wähle oben eine Station.</p>';
+    html += '<h2>Zwei Trainings direkt</h2>';
+    if (alle.length < 2) return `${html}<p class="kasten">Dafür brauchst du mindestens zwei Hyrox-Trainings.</p>`;
+    const da = (id) => alle.find((t) => t.id === id), a = da(vergleich.a) || alle.at(-2), b = da(vergleich.b) || alle.at(-1);
+    html += [['v-a', 'Erstes Training', a], ['v-b', 'Zweites Training', b]].map(([id, name, x]) => `<div class="feld"><label for="${id}">${name}</label><select id="${id}">${[...alle].reverse().map((t) => `<option value="${t.id}"${t.id === x.id ? ' selected' : ''}>${L.fmtTag(t.datum)}, ${kurz(t)}</option>`).join('')}</select></div>`).join('');
+    const zeile = (name, f) => `<tr><th scope="row">${name}</th>${[a, b].map((t) => `<td>${f(t) ?? '<span class="fehlt">–</span>'}</td>`).join('')}</tr>`;
+    let anders = false;
+    const teile = L.HYROX_REIHE.map((x) => {
+      const [p, q] = [a, b].map((t) => L.hyroxTeile(t.ist.werte).find((y) => y.k === x.k));
+      if (!p && !q) return '';
+      if (p && q && p.menge !== q.menge) anders = true;
+      return zeile(x.name, (t) => { const y = t === a ? p : q; return y && `${y.dauer ? `<b>${L.fmtDauer(y.dauer)}</b>` : FEHLT}<br><span class="klein">${mengeText(x, y)}</span>`; });
+    }).join('');
+    return `${html}<table id="v-tabelle"><thead><tr><th scope="col"></th>${[a, b].map((t) => `<th scope="col">${L.fmtTag(t.datum, { day: '2-digit', month: '2-digit', year: '2-digit' })}</th>`).join('')}</tr></thead><tbody>${zeile('Art', (t) => (t.ist.werte.art === 'ganz' ? 'Ganz' : 'Einzeln'))}${zeile('Dauer', (t) => L.fmtDauer(t.ist.werte.dauer))}${teile}${zeile('Puls', (t) => t.ist.puls || FEHLT)}${zeile('Gefühl', (t) => smiley(t.ist.gefuehl))}</tbody></table>${anders ? '<p class="klein">Achtung: Bei unterschiedlicher Strecke oder Wiederholungszahl sind die Zeiten nicht vergleichbar.</p>' : ''}`;
+  }
 
   // ---- Verlaufskurve ----
   const MERKMALE = {
@@ -237,6 +391,7 @@
     distanz: { name: 'Distanz', text: (v, s) => L.fmtDistanz(s, v), achse: (v, s) => (s === 'schwimmen' ? L.zahl(v) : L.zahl(v / 1000, 1)), zeit: () => false },
     dauer: { name: 'Dauer', text: (v) => L.fmtDauer(v), achse: (v) => (v >= 3600 ? `${L.uhr(v).slice(0, -3)} h` : `${v / 60} min`), zeit: () => true },
     puls: { name: 'Puls', text: (v) => `${v} Schläge/min`, achse: (v) => L.zahl(v), zeit: () => false },
+    zeit: { name: 'Zeit', text: (v) => L.fmtDauer(v), achse: (v) => (v >= 3600 ? `${L.uhr(v).slice(0, -3)} h` : L.uhr(v)), zeit: () => true },
     gefuehl: { name: 'Gefühl', text: (v) => SMILEYS[v - 1].t, achse: (v) => SMILEYS[v - 1].z, zeit: () => false },
   };
   function stufen(min, max, zeit) {
@@ -254,21 +409,22 @@
     if (!punkte.length) return luecke;
     const B = 330, H = 190, l = 50, r = 14, o = 12, u = 26;
     const st = art === 'gefuehl' ? [1, 2, 3, 4, 5] : stufen(Math.min(...punkte.map((p) => p[art])), Math.max(...punkte.map((p) => p[art])), m.zeit(sport));
-    const um = art === 'tempo' && sport !== 'rad';
+    const um = art === 'zeit' || (art === 'tempo' && sport !== 'rad');
     const y = (v) => { const q = (v - st[0]) / (st.at(-1) - st[0]); return o + (H - o - u) * (um ? q : 1 - q); };
     const t0 = punkte[0].datum, tage = L.tageBis(t0, punkte.at(-1).datum);
     // Mehrere Trainings am selben Tag: nebeneinander statt übereinander.
     const x = (p, i) => l + 6 + (B - l - r - 12) * (tage ? L.tageBis(t0, p.datum) / tage : punkte.length > 1 ? i / (punkte.length - 1) : 0.5);
     const xy = punkte.map((p, i) => [x(p, i), y(p[art])]);
     const farbe = `var(--${sport})`, datum = (d) => L.fmtTag(d, { day: '2-digit', month: '2-digit', year: '2-digit' });
-    const satz = (p) => `${L.fmtTag(p.datum)}: ${m.text(p[art], sport)}${p.koppel ? ' (Koppeltraining)' : ''}`;
+    const satz = (p) => `${L.fmtTag(p.datum)}: ${m.text(p[art], sport)}${p.koppel ? ' (Koppeltraining)' : p.hyrox ? ' (Hyrox)' : ''}`;
+    const hohl = (p) => p.koppel || p.hyrox;
     return `<svg viewBox="0 0 ${B} ${H}" role="img" aria-label="${m.name} im Verlauf, ${punkte.length} Trainings. Alle Werte stehen in der Liste darunter.">
       ${st.map((v) => `<path d="M${l} ${y(v)}H${B - r}" stroke="#e1e7e6"/><text x="${l - 8}" y="${y(v) + 4}" text-anchor="end">${m.achse(v, sport)}</text>`).join('')}
       <path d="M${xy.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}" fill="none" stroke="${farbe}" stroke-width="2" stroke-linejoin="round"/>
-      ${punkte.map((p, i) => `<circle class="punkt" data-satz="${esc(satz(p))}" cx="${xy[i][0].toFixed(1)}" cy="${xy[i][1].toFixed(1)}" r="5" fill="${p.koppel ? '#fff' : farbe}" stroke="${p.koppel ? farbe : '#fff'}" stroke-width="2"/>`).join('')}
+      ${punkte.map((p, i) => `<circle class="punkt" data-satz="${esc(satz(p))}" cx="${xy[i][0].toFixed(1)}" cy="${xy[i][1].toFixed(1)}" r="5" fill="${hohl(p) ? '#fff' : farbe}" stroke="${hohl(p) ? farbe : '#fff'}" stroke-width="2"/>`).join('')}
       ${tage ? `<text x="${l}" y="${H - 6}">${datum(t0)}</text><text x="${B - r}" y="${H - 6}" text-anchor="end">${datum(punkte.at(-1).datum)}</text>` : `<text x="${(l + B - r) / 2}" y="${H - 6}" text-anchor="middle">${datum(t0)}</text>`}</svg>
       <p class="klein" id="v-punkt" role="status">${satz(punkte.at(-1))}</p>
-      <p class="klein">${art === 'tempo' ? `In ${L.TEMPO_EINHEIT[sport]}, weiter oben ist schneller. ` : art === 'distanz' ? `In ${sport === 'schwimmen' ? 'Metern' : 'Kilometern'}. ` : ''}${punkte.some((p) => p.koppel) ? 'Hohler Punkt: Teil eines Koppeltrainings. ' : ''}Tippe auf einen Punkt für seinen Wert.</p>${luecke}`;
+      <p class="klein">${art === 'tempo' ? `In ${L.TEMPO_EINHEIT[sport]}, weiter oben ist schneller. ` : art === 'zeit' ? 'Weiter oben ist schneller. ' : art === 'distanz' ? `In ${sport === 'schwimmen' ? 'Metern' : 'Kilometern'}. ` : ''}${punkte.some(hohl) ? 'Hohler Punkt: Teil von Koppeltraining oder Hyrox. ' : ''}Tippe auf einen Punkt für seinen Wert.</p>${luecke}`;
   }
   function zeigePunkt(e) {
     const svg = e.target.closest('.verlauf svg');
@@ -295,7 +451,7 @@
       [['h', 'Std.', 'Stunden'], ['m', 'Min.', 'Minuten'], ['s', 'Sek.', 'Sekunden']].map(([k, t, lang], i) => `<div><input id="${name}-${k}" inputmode="numeric" autocomplete="off" maxlength="4" value="${w[i]}" aria-label="${titel}, ${lang}"><label for="${name}-${k}">${t}</label></div>`).join('')}</div><p class="fehler" id="${name}-f"></p></fieldset>`;
   }
   function auswahl(name, titel, werte, gewaehlt) {
-    return `<fieldset data-feld="${name}"><legend>${titel}</legend><div class="wahl" style="--n:${werte.length === 2 ? 2 : 3}">${
+    return `<fieldset data-feld="${name}"><legend>${titel}</legend><div class="wahl" style="--n:${werte.length % 2 ? 3 : 2}">${
       werte.map(([k, t]) => `<label><input type="radio" name="${name}" value="${k}"${k === gewaehlt ? ' checked' : ''}>${t}</label>`).join('')}</div><p class="fehler" id="${name}-f"></p></fieldset>`;
   }
   const radio = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
@@ -310,9 +466,32 @@
   const istDauer = (name) => /dauer$|zeit$|wechsel$/i.test(name);
   const lies = (name) => (istDauer(name) ? liesDauer(name) : L.liesDistanz($(name).value, einheitVon(name)));
   function istLeer(name) {
+    if (name === 'hyS') return !document.querySelector('[name=hyS]:checked');
+    if (name.startsWith('hy-')) return !liesHyrox(name.slice(3)).menge;
     if (name === 'sport') return !radio('sport');
-    if (name === 'datum' || name === 'w-datum') return !$(name).value;
+    if (/datum$/.test(name)) return !$(name).value;
     return !lies(name);
+  }
+
+  function hyroxZeile(x, w) {
+    const f = (k, titel, wert, mehr = '') => `<div><input id="hy-${x.k}-${k}" inputmode="${k === 'kg' ? 'decimal' : 'numeric'}" autocomplete="off" value="${wert ?? ''}" aria-label="${x.name}, ${titel}"${mehr}><label for="hy-${x.k}-${k}">${titel}</label></div>`;
+    return `<fieldset class="hy" data-feld="hy-${x.k}"><legend>${x.name}</legend><div class="dauer" style="--n:${x.kg ? 4 : 3}">${f('n', x.einheit, w?.menge ?? x.menge)}${f('m', 'Min.', w?.dauer ? Math.floor(w.dauer / 60) : '')}${f('s', 'Sek.', w?.dauer ? w.dauer % 60 : '')}${x.kg ? f('kg', 'kg', w?.kg == null ? '' : String(w.kg).replace('.', ',')) : ''}</div><p class="fehler" id="hy-${x.k}-f"></p></fieldset>`;
+  }
+  // null: leer, NaN: ungültig
+  function liesHyrox(k) {
+    const text = (f) => $(`hy-${k}-${f}`)?.value.trim() ?? '';
+    const ganz = (s) => (s === '' ? 0 : /^\d+$/.test(s) ? Number(s) : NaN);
+    const kg = L.liesDistanz(text('kg'), 'km');
+    return { menge: L.liesDistanz(text('n'), 'm'), dauer: ganz(text('m')) * 60 + ganz(text('s')) || (text('m') + text('s') === '' || Number(text('m') + text('s')) === 0 ? null : NaN), kg: kg === null ? null : kg / 1000 };
+  }
+  const hyroxAktiv = () => (radio('hyArt') === 'ganz' ? L.HYROX_REIHE.map((x) => x.k) : [...document.querySelectorAll('[name=hyS]:checked')].map((e) => e.value));
+  function hyroxWerteLesen() {
+    const teil = (k) => { const { menge, dauer } = liesHyrox(k); return { menge, dauer }; };
+    const aktiv = hyroxAktiv();
+    return {
+      art: radio('hyArt'), dauer: lies('dauer') || null, laeufe: aktiv.filter((k) => /^l\d$/.test(k)).map(teil),
+      stationen: L.STATIONEN.filter((x) => aktiv.includes(x.k)).map((x) => ({ k: x.k, ...teil(x.k), kg: liesHyrox(x.k).kg })),
+    };
   }
 
   // ---- Trainingsformular ----
@@ -332,7 +511,10 @@
       ${feld('datum', 'Datum', { typ: 'date', wert: datum })}
       <div data-fuer="schwimmen">${feld('distM', 'Distanz', { einheit: 'm', wert: schwimm ? w.distanz : '' })}</div>
       <div data-fuer="rad lauf">${feld('distKm', 'Distanz', { einheit: 'km', wert: schwimm ? '' : kmText(w.distanz) })}</div>
-      <div data-fuer="schwimmen rad lauf kraft dehnen">${dauerfeld('dauer', 'Dauer', koppel ? null : w.dauer)}<p class="tempo" data-tempo="einzeln"></p></div>
+      <div data-fuer="hyrox">${auswahl('hyArt', 'Umfang', [['ganz', 'Ganzes Hyrox'], ['einzeln', 'Einzelne Stationen']], w.art || 'ganz')}
+        <fieldset data-feld="hyS"><legend>Stationen</legend><div class="wahl" style="--n:2">${L.STATIONEN.map((x) => `<label><input type="checkbox" name="hyS" value="${x.k}"${w.art === 'einzeln' && w.stationen.some((y) => y.k === x.k) ? ' checked' : ''}>${x.name}</label>`).join('')}</div><p class="fehler" id="hyS-f"></p></fieldset></div>
+      <div data-fuer="schwimmen rad lauf kraft dehnen hyrox">${dauerfeld('dauer', 'Dauer', koppel ? null : w.dauer)}<p class="tempo" data-tempo="einzeln"></p></div>
+      <div data-fuer="hyrox"><p class="klein">Zeiten je Teil sind freiwillig. Strecken und Wiederholungen sind mit den Wettkampfwerten ausgefüllt.</p>${L.HYROX_REIHE.map((x) => hyroxZeile(x, t?.sport === 'hyrox' ? L.hyroxTeile(w).find((y) => y.k === x.k) : null)).join('')}<p class="tempo" id="hy-summe"></p></div>
       <div data-fuer="koppel"><div class="gruppe">${feld('radKm', 'Rad: Distanz', { einheit: 'km', wert: kmText(w.rad?.distanz) })}${dauerfeld('radDauer', 'Rad: Dauer', w.rad?.dauer)}<p class="tempo" data-tempo="rad"></p>
         ${dauerfeld('wechsel', 'Wechselzeit', w.wechsel)}
         ${feld('laufKm', 'Laufen: Distanz', { einheit: 'km', wert: kmText(w.lauf?.distanz) })}${dauerfeld('laufDauer', 'Laufen: Dauer', w.lauf?.dauer)}<p class="tempo" data-tempo="lauf"></p></div></div>
@@ -344,7 +526,9 @@
   }
   const alsPlan = () => (form.art === 'neu' ? radio('modus') === 'plan' : form.art === 'aendern' && !form.training.ist);
   function pflichtfelder(art) {
-    if (art === 'training') return ['sport', 'datum', ...L.pflicht(radio('sport'), alsPlan())];
+    if (art === 'training') return ['sport', 'datum', ...L.pflicht(radio('sport'), alsPlan()), ...(radio('sport') === 'hyrox' ? [...(radio('hyArt') === 'einzeln' ? ['hyS'] : []), ...hyroxAktiv().map((k) => `hy-${k}`)] : [])];
+    if (art === 'hyrox') return ['h-datum', 'h-zeit'];
+    if (art === 'tag') return ['t-datum'];
     if (art === 'wettkampf') return ['w-datum', ...DISZIPLINEN.flatMap((d) => [`w-${d}`, `w-${d}-zeit`]), 'w-wechsel'];
     return [];
   }
@@ -358,8 +542,15 @@
       const s = radio('sport');
       for (const e of f.querySelectorAll('[data-fuer]')) e.hidden = !s || !e.dataset.fuer.split(' ').includes(s);
       $('freiwillig').hidden = !s || alsPlan();
-      if ($('gpx')) $('gpx').hidden = alsPlan() || s === 'koppel';
+      if ($('gpx')) $('gpx').hidden = alsPlan() || s === 'koppel' || s === 'hyrox';
       setze('einzeln', tempoText(s, lies(s === 'schwimmen' ? 'distM' : 'distKm'), lies('dauer')));
+      if (s === 'hyrox') {
+        const aktiv = hyroxAktiv();
+        f.querySelector('[data-feld=hyS]').hidden = radio('hyArt') === 'ganz';
+        for (const x of L.HYROX_REIHE) f.querySelector(`[data-feld="hy-${x.k}"]`).hidden = !aktiv.includes(x.k);
+        const summe = aktiv.reduce((n, k) => n + (liesHyrox(k).dauer || 0), 0);
+        $('hy-summe').textContent = summe ? `Summe der Einzelzeiten: ${L.fmtDauer(summe)}` : '';
+      }
       setze('rad', tempoText('rad', lies('radKm'), lies('radDauer')));
       setze('lauf', tempoText('lauf', lies('laufKm'), lies('laufDauer')));
     }
@@ -367,6 +558,10 @@
       for (const d of DISZIPLINEN) setze(d, tempoText(d, lies(`w-${d}`), lies(`w-${d}-zeit`)).replace('Tempo', 'Nötiges Tempo'));
       const z = [...DISZIPLINEN.map((d) => `w-${d}-zeit`), 'w-wechsel'].map(lies);
       $('w-gesamt').textContent = z.every((x) => x > 0) ? L.fmtDauer(z.reduce((a, b) => a + b)) : 'noch nicht vollständig';
+    }
+    if (f.dataset.art === 'kopieren') {
+      const von = $('k-von').value;
+      $('k-liste').innerHTML = Speicher.daten.trainings.filter((t) => t.plan && L.montag(t.plan.datum) === von).sort((a, b) => (a.plan.datum < b.plan.datum ? -1 : 1)).map((t) => `<li>${L.fmtTag(t.plan.datum, { weekday: 'short' })} ${SPORT[t.sport]}: ${kurz({ ...t, ist: null })}</li>`).join('');
     }
     const muss = pflichtfelder(f.dataset.art);
     for (const e of f.querySelectorAll('[data-feld]')) {
@@ -380,7 +575,7 @@
   function pruefe(namen, weitere = []) {
     const fehler = [];
     for (const n of namen) {
-      if (istLeer(n)) fehler.push([n, n === 'sport' ? 'Bitte wähle eine Sportart.' : !/datum$/.test(n) && Number.isNaN(lies(n)) ? 'Bitte nur Zahlen eingeben.' : 'Bitte ausfüllen.']);
+      if (istLeer(n)) fehler.push([n, n === 'sport' ? 'Bitte wähle eine Sportart.' : n === 'hyS' ? 'Bitte wähle mindestens eine Station.' : n.startsWith('hy-') ? 'Bitte die Strecke oder Anzahl ausfüllen.' : !/datum$/.test(n) && Number.isNaN(lies(n)) ? 'Bitte nur Zahlen eingeben.' : 'Bitte ausfüllen.']);
     }
     fehler.push(...weitere.filter(([n]) => !fehler.some(([m]) => m === n)));
     for (const e of document.querySelectorAll('#formular [data-feld]')) {
@@ -394,7 +589,7 @@
     }
     if (!fehler.length) return true;
     const erstes = document.querySelector('#formular .falsch');
-    erstes.querySelector('input').focus();
+    erstes.querySelector('input, select').focus();
     erstes.scrollIntoView({ block: 'center' });
     melde('Noch nicht gespeichert. Bitte prüfe die markierten Felder.');
     return false;
@@ -406,6 +601,7 @@
     return /^\d+$/.test(s) && n >= min && n <= max ? [n] : [null, [name, `Bitte eine ganze Zahl von ${min} bis ${L.zahl(max)} eingeben.`]];
   }
 
+  const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
   const speichern = {
     training() {
       const s = radio('sport'), plan = alsPlan(), datum = $('datum').value, weitere = [];
@@ -416,15 +612,21 @@
       if (!plan && hf && hatHoehe) weitere.push(hf);
       const zeiten = s === 'koppel' ? ['radDauer', 'wechsel', 'laufDauer'] : ['dauer'];
       for (const z of zeiten) if (Number.isNaN(lies(z))) weitere.push([z, 'Bitte nur Zahlen eingeben.']);
+      if (s === 'hyrox') {
+        const zeilen = hyroxAktiv().map((k) => [k, liesHyrox(k)]);
+        for (const [k, x] of zeilen) if ([x.menge, x.dauer, x.kg].some(Number.isNaN)) weitere.push([`hy-${k}`, 'Bitte nur Zahlen eingeben.']);
+        const summe = zeilen.reduce((n, [, x]) => n + (x.dauer || 0), 0);
+        if (lies('dauer') && lies('dauer') < summe) weitere.push(['dauer', `Die Einzelzeiten ergeben zusammen schon ${L.fmtDauer(summe)}.`]);
+      }
       if (!pruefe(pflichtfelder('training'), weitere)) return;
       const z = (n) => lies(n) || null;
-      const werte = s === 'koppel'
+      const werte = s === 'hyrox' ? hyroxWerteLesen() : s === 'koppel'
         ? { rad: { distanz: z('radKm'), dauer: z('radDauer') }, wechsel: lies('wechsel'), lauf: { distanz: z('laufKm'), dauer: z('laufDauer') } }
         : DISZIPLINEN.includes(s) ? { distanz: z(s === 'schwimmen' ? 'distM' : 'distKm'), dauer: z('dauer') } : { dauer: z('dauer') };
       const ist = plan ? null : {
         werte, puls, hoehe: hatHoehe ? hoehe : null, anstrengung: Number($('anstrengung').value) || null, gefuehl: form.gefuehl, notiz: $('notiz').value.trim(),
       };
-      const id = form.training?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const id = form.training?.id || neueId();
       let neuesLob = null;
       const ok = aendern((d) => {
         let t = d.trainings.find((x) => x.id === id);
@@ -447,6 +649,28 @@
         for (const x of DISZIPLINEN) d.wettkampf[x] = { distanz: lies(`w-${x}`), zeit: lies(`w-${x}-zeit`) };
       });
       if (ok) { gehe('ziele'); melde('Gespeichert'); }
+    },
+    hyrox() {
+      if (!pruefe(pflichtfelder('hyrox'))) return;
+      if (aendern((d) => { d.hyrox = { name: $('h-name').value.trim(), datum: $('h-datum').value, zeit: lies('h-zeit') }; })) { gehe('ziele'); melde('Gespeichert'); }
+    },
+    tag() {
+      const alt = $('formular').dataset.alt, datum = $('t-datum').value, roh = L.liesDistanz($('t-schlaf').value, 'km'), beschwerden = $('t-text').value.trim();
+      const schlaf = roh === null ? null : roh / 1000, weitere = [];
+      if (datum > heute()) weitere.push(['t-datum', 'Das Datum liegt in der Zukunft.']);
+      if (datum !== alt && Speicher.daten.tage.some((t) => t.datum === datum)) weitere.push(['t-datum', 'Für diesen Tag gibt es schon einen Eintrag. Ändere ihn unter „Auswertung“, „Schlaf und Beschwerden“.']);
+      if (Number.isNaN(schlaf) || schlaf > 24) weitere.push(['t-schlaf', 'Bitte Stunden von 0 bis 24 eingeben, zum Beispiel 6,5.']);
+      else if (schlaf === null && !beschwerden) weitere.push(['t-schlaf', 'Bitte Schlaf oder Beschwerden eintragen.']);
+      if (!pruefe(pflichtfelder('tag'), weitere)) return;
+      if (aendern((d) => { d.tage = [...d.tage.filter((t) => t.datum !== alt), { datum, schlaf, beschwerden }]; })) { gehe('tage'); melde('Gespeichert'); }
+    },
+    async kopieren() {
+      const von = $('k-von').value, nach = $('k-nach').value;
+      if (!pruefe([], von === nach ? [['k-nach', 'Bitte wähle eine andere Woche als oben.']] : [])) return;
+      const da = Speicher.daten.trainings.filter((t) => L.montag(t.datum) === nach).length;
+      if (da && !await frage(`In der Zielwoche ${da === 1 ? 'steht schon 1 Training. Es bleibt' : `stehen schon ${da} Trainings. Sie bleiben`} erhalten. Trotzdem kopieren?`, 'Kopieren')) return;
+      let n = 0;
+      if (aendern((d) => { const neu = L.kopiereWoche(d.trainings, von, nach, neueId, Date.now()); n = neu.length; d.trainings.push(...neu); })) { gehe(nach === L.montag(heute()) ? 'woche' : 'trainings'); melde(`${n} ${n === 1 ? 'Training' : 'Trainings'} kopiert`); }
     },
     wochenziele() {
       const falsch = DISZIPLINEN.filter((d) => Number.isNaN(lies(`z-${d}`))).map((d) => [`z-${d}`, 'Bitte nur Zahlen eingeben.']);
@@ -549,6 +773,20 @@
       if (!await frage(`${SPORT[t.sport]} vom ${L.fmtTag(t.datum)} löschen?`, 'Löschen')) return;
       if (aendern((d) => { d.trainings = d.trainings.filter((x) => x.id !== t.id); })) { gehe('trainings'); melde('Gelöscht'); }
     },
+    blaettern(e) {
+      uebersicht.zurueck = Math.max(0, uebersicht.zurueck + Number(e.dataset.n));
+      const n = e.dataset.n, y = scrollY;
+      zeige(false);
+      const k = document.querySelector(`[data-tun=blaettern][data-n="${n}"]`);
+      (k.disabled ? document.querySelector('[data-tun=blaettern]') : k).focus({ preventScroll: true });
+      scrollTo(0, y);
+    },
+    async 'tag-loeschen'(e) {
+      if (await frage(`Eintrag vom ${L.fmtTag(e.dataset.id)} löschen?`, 'Löschen') && aendern((d) => { d.tage = d.tage.filter((t) => t.datum !== e.dataset.id); })) { gehe('tage'); melde('Gelöscht'); }
+    },
+    async 'hyrox-loeschen'() {
+      if (await frage('Hyrox-Wettkampf mit Zielzeit löschen?', 'Löschen') && aendern((d) => { d.hyrox = null; })) { zeige(); melde('Gelöscht'); }
+    },
     async 'wettkampf-loeschen'() {
       if (await frage('Wettkampf mit allen Zielzeiten löschen?', 'Löschen') && aendern((d) => { d.wettkampf = null; })) { zeige(); melde('Gelöscht'); }
     },
@@ -567,20 +805,28 @@
     const n = e.target.id || e.target.name;
     if (n === 'datei' && e.target.files[0]) { wiederherstellen(e.target.files[0]); e.target.value = ''; }
     if (n === 'gpx-datei' && e.target.files[0]) { gpxLesen(e.target.files[0]); e.target.value = ''; }
-    const feldname = { 'v-sport': 'sport', 'v-wert': 'wert', 'v-a': 'a', 'v-b': 'b' }[n];
+    if (n === 'u-art') { uebersicht.art = e.target.value; uebersicht.zurueck = 0; neuMitFokus(n); }
+    if (n === 'p-sport') { pulswahl.sport = e.target.value; pulswahl.gruppe = 0; neuMitFokus(n); }
+    if (n === 'p-gruppe') { pulswahl.gruppe = Number(e.target.value); neuMitFokus(n); }
+    const feldname = { 'v-sport': 'sport', 'v-wert': 'wert', 'v-hy': 'hyWert', 'v-a': 'a', 'v-b': 'b' }[n];
     if (feldname) {
-      const w = e.target.value, y = scrollY;
+      const w = e.target.value;
       // Beide Auswahlen festhalten, sonst springt die andere mit.
       if ($('v-a')) { vergleich.a = $('v-a').value; vergleich.b = $('v-b').value; }
       if (feldname === 'sport') { vergleich.a = null; vergleich.b = null; }
       vergleich[feldname] = w;
-      zeige(false);
-      (n === 'v-sport' ? document.querySelector('[name="v-sport"]:checked') : $(n)).focus({ preventScroll: true });
-      scrollTo(0, y);
+      neuMitFokus(n);
     }
   });
   $('feedback-senden').addEventListener('click', feedbackSenden);
 
+  // Zeichnet neu, ohne dass Tastaturfokus und Bildlauf verloren gehen.
+  function neuMitFokus(n) {
+    const y = scrollY;
+    zeige(false);
+    ($(n) || document.querySelector(`[name="${n}"]:checked`)).focus({ preventScroll: true });
+    scrollTo(0, y);
+  }
   function zeige(neueSeite = true) {
     const [name, id] = (location.hash.slice(1) || 'woche').split('-');
     const seite = Object.hasOwn(ansichten, name) ? name : 'woche';
@@ -588,7 +834,7 @@
     ansicht.innerHTML = ansichten[seite](id);
     gezeigterTag = heute();
     aktualisiere();
-    const bereich = { training: 'trainings', aendern: 'trainings', abhaken: 'trainings', neu: 'trainings', wettkampf: 'ziele', wochenziele: 'ziele' }[seite] || seite;
+    const bereich = { training: 'trainings', aendern: 'trainings', abhaken: 'trainings', neu: 'trainings', wettkampf: 'ziele', wochenziele: 'ziele', hyrox: 'ziele', kopieren: 'woche', vergleich: 'auswertung', uebersicht: 'auswertung', bestleistungen: 'auswertung', belastung: 'auswertung', puls: 'auswertung', tage: 'auswertung', tag: 'auswertung' }[seite] || seite;
     for (const a of $('leiste').children) {
       if (a.hash === `#${bereich}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
@@ -601,6 +847,7 @@
     let n = 0;
     const ist = (sport, datum, werte, puls, gefuehl, plan = null) => ({ id: `beispiel${n += 1}`, sport, datum, angelegt: n, plan, ist: { werte, puls, hoehe: null, anstrengung: gefuehl ? 6 : null, gefuehl, notiz: '' } });
     const plan = (sport, datum, werte) => ({ id: `beispiel${n += 1}`, sport, datum, angelegt: n, plan: { datum, werte }, ist: null });
+    const hy = (art, dauer, l, z) => ({ art, dauer, laeufe: l.map((x) => ({ menge: 1000, dauer: x })), stationen: L.STATIONEN.filter((x) => x.k in z).map((x) => ({ k: x.k, menge: x.menge, dauer: z[x.k], kg: x.k === 'wall' ? 6 : null })) });
     const e = (distanz, min, s = 0) => ({ distanz, dauer: min * 60 + s });
     Speicher.aendern((d) => {
       d.trainings = [
@@ -611,10 +858,14 @@
         ist('koppel', tag(-10), { rad: e(25000, 55), wechsel: 105, lauf: e(4000, 22, 20) }, 149, 2),
         ist('schwimmen', tag(-9), e(1500, 34, 45), 136, 4),
         ist('lauf', h > mo ? tag(-1) : h, e(10000, 53, 20), 148, 5, { datum: h > mo ? tag(-1) : h, werte: e(10000, 55) }),
+        { ...ist('hyrox', tag(-12), hy('ganz', 5520, [300, 305, 312, 318, 320, 325, 331, 340], { ski: 262, push: 170, pull: 245, burpee: 330, rudern: 275, carry: 125, lunges: 290, wall: 395 }), 164, 3) },
+        ist('hyrox', tag(-4), hy('einzeln', 1800, [], { rudern: 266, wall: 372 }), 155, 4),
         plan('rad', tag(-8), { distanz: 30000, dauer: null }), plan('schwimmen', h, e(1500, 35)),
         plan('koppel', L.plusTage(mo, 6), { rad: e(30000, 65), wechsel: null, lauf: e(5000, 27) }),
       ];
       d.wochenziele = { schwimmen: 3000, rad: 80000, lauf: 25000 };
+      d.hyrox = { name: 'Beispiel-Hyrox', datum: tag(64), zeit: 5100 };
+      d.tage = [{ datum: tag(-1), schlaf: 7.5, beschwerden: '' }, { datum: tag(-3), schlaf: 6, beschwerden: 'Knie zieht leicht' }];
       d.wettkampf = { name: 'Beispiel-Triathlon', datum: tag(150), schwimmen: { distanz: 1500, zeit: 1980 }, rad: { distanz: 40000, zeit: 4800 }, lauf: { distanz: 10000, zeit: 3000 }, wechsel: 300 };
     });
   }

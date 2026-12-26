@@ -38,8 +38,8 @@ const fertig = async (p, ziel) => { await p.waitForURL(ziel); await p.waitForSel
 const speichern = (p) => p.click('#formular button.haupt');
 async function neu(p, sport, datum, felder, modus = 'ist') {
   await p.goto(`${url}#neu`);
-  await p.check(`[name=modus][value=${modus}]`, { force: true });
-  await p.check(`[name=sport][value=${sport}]`, { force: true });
+  await p.check(`[name=modus][value=${modus}]`);
+  await p.check(`[name=sport][value=${sport}]`);
   await p.fill('#datum', datum);
   for (const [k, v] of Object.entries(felder)) if (Array.isArray(v)) await zeit(p, k, ...v); else await p.fill(`#${k}`, v);
   await speichern(p);
@@ -52,7 +52,7 @@ const gelb = (p, n) => p.locator(`[data-feld="${n}"] input`).first().evaluate((e
 test('A1/A3: anlegen, Pflichtfelder, Tempo, Smiley, ändern, neu öffnen, löschen', async () => {
   const p = await start();
   await p.goto(`${url}#neu`);
-  await p.check('[name=sport][value=lauf]', { force: true });
+  await p.check('[name=sport][value=lauf]');
   assert.equal(await gelb(p, 'distKm'), true);
   await speichern(p);
   assert.equal(await p.evaluate(() => Speicher.daten.trainings.length), 0);
@@ -90,7 +90,7 @@ test('A2/A8: Verlauf und direkter Vergleich je Sportart, Koppeltraining gekennze
   const eins = await text(p);
   assert.match(eins, /Rad: Distanz\s+20 km/); assert.match(eins, /Wechselzeit\s+2:10/); assert.match(eins, /Laufen: Distanz\s+4 km/);
   await p.goto(`${url}#vergleich`);
-  await p.check('[name=v-sport][value=lauf]', { force: true });
+  await p.check('[name=v-sport][value=lauf]');
   const zeilen = await p.locator('.liste li').allInnerTexts();
   assert.equal(zeilen.length, 3);
   assert.match(zeilen[0], /01\.12\.2026/); assert.match(zeilen[1], /10\.12\.2026/); assert.match(zeilen[2], /Koppeltraining/);
@@ -102,7 +102,7 @@ test('A2/A8: Verlauf und direkter Vergleich je Sportart, Koppeltraining gekennze
   assert.match(tab, /Distanz\s+5 km\s+10 km/); assert.match(tab, /Puls\s+fehlt\s+150/); assert.match(tab, /Tempo\s+6:00 min\/km\s+5:00 min\/km/);
   await p.selectOption('#v-wert', 'puls');
   assert.match(await text(p, '.verlauf'), /Bei 2 Trainings fehlt/);
-  await p.check('[name=v-sport][value=rad]', { force: true });
+  await p.check('[name=v-sport][value=rad]');
   assert.equal(await p.locator('.liste li').count(), 2);
   assert.deepEqual(p.fehler, []);
 });
@@ -237,7 +237,7 @@ test('Testfassung: Beispieldaten, eigener Speicher, Feedback', async () => {
   await p.evaluate(() => { navigator.share = undefined; });
   await p.click('#feedback-senden');
   await p.waitForSelector('text=Kopiert');
-  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 4 \(Testfassung\)\nKnopf zu klein/);
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 5 \(Testfassung\)\nKnopf zu klein/);
   assert.deepEqual(p.fehler, []);
 });
 
@@ -270,7 +270,7 @@ test('A4: GPX ohne Zeit und Sportart, falsche Sportart beim Abhaken', async () =
   await p.goto(`${url}#neu`);
   await waehle(p, gpx('', punkte(false)));
   await p.waitForSelector('text=Wähle noch die Sportart');
-  await p.check('[name=sport][value=rad]', { force: true });
+  await p.check('[name=sport][value=rad]');
   assert.equal(await p.inputValue('#distKm'), '10,01');
   assert.equal(await gelb(p, 'dauer'), true);
   const id = await neu(p, 'rad', '2026-12-21', { distKm: '10' }, 'plan');
@@ -297,7 +297,7 @@ test('A11/A12: Landschaft auf allen Seiten, Spruch nur direkt nach dem Eintragen
   assert.equal(await p.locator('.lob').count(), 0);
   await p.reload();
   assert.equal(await p.locator('.lob').count(), 0);
-  for (const s of ['woche', 'trainings', `training-${id}`, 'neu', `aendern-${id}`, 'vergleich', 'ziele', 'wettkampf', 'wochenziele', 'mehr', 'training-gibtsnicht']) {
+  for (const s of ['woche', 'trainings', `training-${id}`, 'neu', `aendern-${id}`, 'vergleich', 'ziele', 'wettkampf', 'wochenziele', 'mehr', 'auswertung', 'uebersicht', 'belastung', 'bestleistungen', 'puls', 'tage', 'tag', 'kopieren', 'hyrox', 'training-gibtsnicht']) {
     await p.goto(`${url}#${s}`);
     assert.equal(await p.locator('.szene svg').first().isVisible(), true, s);
   }
@@ -309,4 +309,215 @@ test('F1: Eine Meldung verdeckt keine Knöpfe', async () => {
   await neu(p, 'rad', '2026-12-23', { distKm: '30' }, 'plan');
   assert.equal(await text(p, '#meldung'), 'Gespeichert');
   assert.equal(await p.evaluate(() => { const r = document.getElementById('meldung').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id; }) === 'meldung', false);
+});
+
+// ---- Version 5 ----
+const klick = (p, name, wert) => p.check(`[name="${name}"][value="${wert}"]`);
+const rudern = async (p, datum) => {
+  await p.goto(`${url}#neu`);
+  await klick(p, 'sport', 'hyrox');
+  await klick(p, 'hyArt', 'einzeln');
+  await p.fill('#datum', datum);
+  await zeit(p, 'dauer', '', '20', '');
+};
+
+test('A13: ganzes Hyrox, einzelne Station, Verlauf, Ziel und Startseite', async () => {
+  const p = await start();
+  await p.goto(`${url}#neu`);
+  await klick(p, 'sport', 'hyrox');
+  assert.equal(await gelb(p, 'dauer'), true);
+  assert.equal(await p.locator('#gpx').isVisible(), false);
+  await p.fill('#datum', '2026-12-21');
+  for (const [i, k] of ['ski', 'push', 'pull', 'burpee', 'rudern', 'carry', 'lunges', 'wall'].entries()) { await p.fill(`#hy-${k}-m`, '4'); await p.fill(`#hy-${k}-s`, String(10 + i)); }
+  await p.fill('#hy-wall-kg', '6,5');
+  await zeit(p, 'dauer', '', '30', '');
+  await speichern(p);
+  assert.match(await text(p, '#dauer-f'), /ergeben zusammen schon 33:48/);
+  await zeit(p, 'dauer', '1', '20', '');
+  await speichern(p);
+  await fertig(p, /#training-/);
+  const t = await text(p);
+  for (let i = 0; i < 8; i += 1) assert.match(t, new RegExp(`4:${10 + i} Min`));
+  assert.match(t, /100 Wdh\., 6,5 kg/);
+  assert.equal(await p.evaluate(() => Speicher.daten.trainings.length), 1);
+
+  await rudern(p, '2026-12-22');
+  await speichern(p);
+  assert.match(await text(p, '#hyS-f'), /mindestens eine Station/);
+  await klick(p, 'hyS', 'rudern');
+  assert.equal(await p.locator('#hy-ski-n').isVisible(), false);
+  await p.fill('#hy-rudern-m', '3'); await p.fill('#hy-rudern-s', '55');
+  await speichern(p);
+  await fertig(p, /#training-/);
+  await p.goto(`${url}#vergleich`);
+  await p.selectOption('#v-hy', 'rudern:1000');
+  assert.deepEqual((await p.locator('.liste li').allInnerTexts()).map((x) => x.match(/\d:\d\d/)[0]), ['4:14', '3:55']);
+  assert.match(await text(p, '#v-tabelle'), /Rudern\s+4:14/);
+
+  await p.goto(`${url}#hyrox`);
+  await p.fill('#h-datum', '2027-01-02');
+  await speichern(p);
+  assert.match(await text(p, '#h-zeit-f'), /ausfüllen/);
+  await zeit(p, 'h-zeit', '1', '15', '');
+  await p.evaluate(() => Speicher.aendern((d) => { d.wettkampf = { name: 'Tri', datum: '2027-06-01', wechsel: 1, schwimmen: { distanz: 1, zeit: 1 }, rad: { distanz: 1, zeit: 1 }, lauf: { distanz: 1, zeit: 1 } }; }));
+  await speichern(p);
+  await fertig(p, /#ziele/);
+  assert.match(await text(p, '#ziel-hyrox'), /1:20:00[\s\S]*5:00 Min\. langsamer als das Ziel/);
+  await p.goto(url);
+  assert.match(await text(p), /10\s*Tage bis: Hyrox[\s\S]*160\s*Tage bis: Tri/);
+  assert.match(await text(p), /Laufen\s*8 km/);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A13: Hyrox planen, abhaken, ändern', async () => {
+  const p = await start();
+  await rudern(p, '2026-12-23');
+  await klick(p, 'modus', 'plan');
+  await zeit(p, 'dauer', '', '', '');
+  await klick(p, 'hyS', 'rudern'); await klick(p, 'hyS', 'ski');
+  await p.fill('#hy-rudern-n', '500');
+  await speichern(p);
+  await fertig(p, /#training-/);
+  await p.click('text=Abhaken');
+  assert.equal(await p.inputValue('#hy-rudern-n'), '500');
+  assert.equal(await gelb(p, 'dauer'), true);
+  await zeit(p, 'dauer', '', '25', '');
+  await p.uncheck('[name=hyS][value=ski]');
+  await p.fill('#hy-rudern-s', 'x');
+  await speichern(p);
+  assert.match(await text(p, '#hy-rudern-f'), /nur Zahlen/);
+  await p.fill('#hy-rudern-m', '1'); await p.fill('#hy-rudern-s', '58');
+  await speichern(p);
+  await fertig(p, /#training-/);
+  assert.match(await text(p), /SkiErg\s+1\.000 m\s+–/);
+  assert.match(await text(p), /Rudern\s+500 m\s+1:58 Min\./);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A14: Woche kopieren mit Rückfrage bei belegter Zielwoche', async () => {
+  const p = await start();
+  await p.goto(`${url}#kopieren`);
+  assert.match(await text(p), /noch keine geplanten/);
+  for (const [d, km] of [['2026-12-21', '10'], ['2026-12-23', '20'], ['2026-12-27', '30']]) await neu(p, 'rad', d, { distKm: km }, 'plan');
+  await p.goto(`${url}#kopieren`);
+  assert.equal(await p.locator('#k-liste li').count(), 3);
+  assert.equal(await p.inputValue('#k-nach'), '2026-12-28');
+  await p.selectOption('#k-nach', '2026-12-21');
+  await speichern(p);
+  assert.match(await text(p, '#k-nach-f'), /andere Woche/);
+  await p.selectOption('#k-nach', '2026-12-28');
+  await speichern(p);
+  await fertig(p, /#trainings/);
+  const daten = () => p.evaluate(() => Speicher.daten.trainings.map((t) => t.datum).sort());
+  const alle = ['2026-12-21', '2026-12-23', '2026-12-27', '2026-12-28', '2026-12-30', '2027-01-03'];
+  assert.deepEqual(await daten(), alle);
+  await p.goto(`${url}#kopieren`);
+  await speichern(p);
+  assert.match(await text(p, '#frage'), /stehen schon 3 Trainings/);
+  await p.click('#frage button[value=nein]');
+  assert.deepEqual(await daten(), alle);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A15: Belastung und Warnung auf der Startseite', async () => {
+  const p = await start();
+  for (const d of ['2026-11-25', '2026-12-02', '2026-12-09', '2026-12-16']) await neu(p, 'kraft', d, { dauer: ['5', '', ''] });
+  await neu(p, 'kraft', '2026-12-22', { dauer: ['6', '', ''] });
+  await p.goto(url);
+  assert.equal(await p.locator('#belastung-warnung').count(), 0);
+  await neu(p, 'dehnen', '2026-12-22', { dauer: ['1', '', ''] });
+  await p.goto(url);
+  assert.match(await text(p, '#belastung-warnung'), /40 % über/);
+  await p.goto(`${url}#belastung`);
+  assert.match(await text(p, '#b-reihe'), /(5:00 Std\.[\s\S]*){4}Diese Woche\s*7:00 Std\./);
+});
+
+test('A16: Schlaf und Beschwerden eintragen, ändern, löschen', async () => {
+  const p = await start();
+  await p.goto(`${url}#tag`);
+  await p.fill('#t-datum', '2026-12-22');
+  await speichern(p);
+  assert.match(await text(p, '#t-schlaf-f'), /Schlaf oder Beschwerden/);
+  await p.fill('#t-schlaf', '25');
+  await speichern(p);
+  assert.match(await text(p, '#t-schlaf-f'), /0 bis 24/);
+  await p.fill('#t-schlaf', '6,5');
+  await p.fill('#t-text', 'Knie zieht <b>');
+  await speichern(p);
+  await fertig(p, /#tage/);
+  await p.reload();
+  assert.match(await text(p), /22\.12\.2026\s*6,5 Std\. Schlaf\s*Knie zieht <b>/);
+  await p.goto(`${url}#tag`);
+  await p.fill('#t-datum', '2026-12-22'); await p.fill('#t-schlaf', '8');
+  await speichern(p);
+  assert.match(await text(p, '#t-datum-f'), /schon einen Eintrag/);
+  await p.goto(`${url}#tage`);
+  await p.click('.liste a');
+  assert.equal(await p.inputValue('#t-schlaf'), '6,5');
+  await p.fill('#t-schlaf', '7'); await p.fill('#t-datum', '2026-12-21');
+  await speichern(p);
+  await fertig(p, /#tage/);
+  assert.deepEqual(await p.evaluate(() => Speicher.daten.tage), [{ datum: '2026-12-21', schlaf: 7, beschwerden: 'Knie zieht <b>' }]);
+  await p.click('.liste a');
+  await p.click('text=Eintrag löschen');
+  await p.click('#frage-ja');
+  await p.waitForSelector('text=Noch keine Einträge');
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A17/A18/A19: Übersicht, Bestleistungen, Plan gegen Ist', async () => {
+  const p = await start();
+  await neu(p, 'lauf', '2026-11-30', { distKm: '5', dauer: ['', '24', ''] });
+  const schnell = await neu(p, 'lauf', '2026-12-01', { distKm: '5', dauer: ['', '25', ''] });
+  await neu(p, 'lauf', '2026-12-21', { distKm: '10', dauer: ['', '55', ''] });
+  for (const d of ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) {
+    const id = await neu(p, 'rad', d, { distKm: '20', dauer: ['1', '', ''] }, 'plan');
+    if (d === '2026-12-24') continue;
+    await p.goto(`${url}#abhaken-${id}`);
+    await speichern(p);
+    await fertig(p, /#training-/);
+  }
+  await p.goto(`${url}#uebersicht`);
+  assert.match(await text(p, '#u-plan'), /3 von 4 geplant geschafft\s*1 zusätzlich/);
+  assert.match(await text(p, '#u-km'), /Rad\s+80\s+60\s+0/);
+  assert.match(await text(p, '#u-km'), /Laufen\s+0\s+0\s+10/);
+  await klick(p, 'u-art', 'monat');
+  assert.match(await text(p, '#u-titel'), /Dezember 2026/);
+  assert.match(await text(p, '#u-summe'), /Laufen\s+15 km\s+1:20 Std\./);
+  await p.click('[data-tun=blaettern][data-n="1"]');
+  assert.match(await text(p, '#u-titel'), /November 2026/);
+  assert.match(await text(p, '#u-summe'), /Laufen\s+5 km\s+0:24 Std\./);
+  await p.goto(`${url}#bestleistungen`);
+  assert.match(await text(p, '#best-lauf'), /10 km\s*Mo\., 21\.12\.2026[\s\S]*4:48 min\/km\s*Mo\., 30\.11\.2026/);
+  await p.evaluate(() => Speicher.aendern((d) => { d.trainings = d.trainings.filter((t) => t.datum !== '2026-11-30'); }));
+  await p.goto(`${url}#mehr`); await p.goto(`${url}#bestleistungen`);
+  assert.equal(await p.locator('#best-lauf a').last().getAttribute('href'), `#training-${schnell}`);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A20: Tempo bei ähnlichem Puls', async () => {
+  const p = await start();
+  await p.goto(`${url}#puls`);
+  assert.match(await text(p), /zu wenige Trainings/);
+  for (const [d, m, puls] of [['2026-12-01', '60', '145'], ['2026-12-08', '58', '149'], ['2026-12-15', '56', '147'], ['2026-12-16', '40', '']]) await neu(p, 'lauf', d, { distKm: '10', dauer: ['', m, ''], puls });
+  await p.goto(`${url}#puls`);
+  assert.match(await text(p, '#p-trend'), /145 bis 149\s*Du bist schneller geworden: rund 0:24/);
+  assert.equal(await p.locator('.liste li').count(), 3);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A7/A13: alter Datenstand auf dem Gerät und alte Sicherung bleiben nutzbar', async () => {
+  const p = await start();
+  const alt = { trainings: [{ id: 'alt1', sport: 'lauf', datum: '2026-12-22', angelegt: 1, plan: null, ist: { werte: { distanz: 5000, dauer: 1500 }, puls: null, hoehe: null, anstrengung: null, gefuehl: 4, notiz: '' } }], wettkampf: null, wochenziele: { schwimmen: null, rad: null, lauf: 20000 } };
+  await p.evaluate((d) => { localStorage['trainer.daten'] = JSON.stringify({ ...d, meta: { erste: 1, geaendert: 1, gesichert: 1 } }); }, alt);
+  await p.reload();
+  assert.match(await text(p), /5 km von 20 km/);
+  assert.doesNotMatch(await text(p), /beiseitegelegt/);
+  await neu(p, 'kraft', '2026-12-22', { dauer: ['', '20', ''] });
+  await p.goto(`${url}#mehr`);
+  await p.setInputFiles('#datei', { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'trainer', format: 1, erstellt: '2026-12-22T10:00:00Z', ...alt })) });
+  await p.click('#frage-ja');
+  await p.waitForURL(/#woche/);
+  assert.deepEqual(await p.evaluate(() => Speicher.daten.trainings.map((t) => t.id)), ['alt1']);
+  assert.deepEqual(p.fehler, []);
 });

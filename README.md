@@ -1,6 +1,6 @@
 # Trainer
 
-Web-App zur Vorbereitung auf einen Triathlon: Trainings planen, festhalten und vergleichen, Wochenziele und Wettkampfziel verfolgen. Gemacht für das iPhone. Alle Daten bleiben auf dem Gerät, hier liegt nur die leere App.
+Web-App zur Vorbereitung auf Triathlon und Hyrox: Trainings planen, festhalten, vergleichen und auswerten, Wochenziele und Wettkampfziele verfolgen. Gemacht für das iPhone. Alle Daten bleiben auf dem Gerät, hier liegt nur die leere App.
 
 ## Auf das iPhone bringen
 

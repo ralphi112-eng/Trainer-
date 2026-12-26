@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## Version 5 (26.12.2026)
+
+- A13 Hyrox als eigene Trainingsart: ganzes Hyrox oder einzelne Stationen, Verlauf je Station, Wettkampfziel mit Termin und Zielzeit.
+- A14 Geplante Trainings einer Woche in eine andere Woche kopieren.
+- A15 Trainingszeit pro Woche als Verlauf, Hinweis auf der Startseite bei zu schneller Steigerung.
+- A16 Schlaf und Beschwerden je Tag eintragen.
+- A17 Übersicht über Kilometer und Stunden je Sportart, für Wochen und Monate.
+- A18 Bestleistungen: längste Strecke und schnellstes Tempo je Sportart.
+- A19 Plan gegen Ist je Woche.
+- A20 Tempo und Gefühl bei ähnlichem Puls im Verlauf.
+- Der Reiter „Vergleich“ heißt jetzt „Auswertung“. Der Vergleich steht dort an erster Stelle.
+- Sicherungen aus älteren Versionen lassen sich weiter einlesen. Eine Sicherung aus Version 5 braucht mindestens Version 5.
+
 ## Version 4 (26.12.2026)
 
 - A11 Die Landschaft ist jetzt auf allen Seiten zu sehen.

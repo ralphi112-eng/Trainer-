@@ -98,3 +98,85 @@ test('A12: Sprüche wechseln, Erfolge stimmen', () => {
     }
   }
 });
+
+// ---- Version 5 ----
+const hy = (id, tag, dauer, art, zeiten = {}, mengen = {}) => t(id, 'hyrox', tag, {
+  art, dauer, laeufe: art === 'ganz' ? Array.from({ length: 8 }, (_, i) => ({ menge: 1000, dauer: zeiten[`l${i + 1}`] ?? null })) : [],
+  stationen: L.STATIONEN.filter((s) => art === 'ganz' || s.k in zeiten).map((s) => ({ k: s.k, menge: mengen[s.k] ?? s.menge, dauer: zeiten[s.k] ?? null, kg: null })),
+});
+const lauf5 = (id, tag, distanz, dauer, rest) => t(id, 'lauf', tag, { distanz, dauer }, rest);
+
+test('A13: Stationen nur bei gleicher Strecke, Laufkilometer zählen, Laufzeit nur wenn vollständig', () => {
+  const ts = [hy('a', '2026-12-21', 5000, 'ganz', { rudern: 280 }), hy('b', '2026-12-22', 600, 'einzeln', { rudern: 270 }), hy('c', '2026-12-23', 600, 'einzeln', { rudern: 130 }, { rudern: 500 })];
+  assert.deepEqual(L.hyroxListe(ts, 'rudern:1000').map((x) => [x.id, x.zeit]), [['a', 280], ['b', 270]]);
+  assert.deepEqual(L.hyroxListe(ts, 'gesamt').map((x) => x.id), ['a']);
+  assert.deepEqual(L.hyroxWerte(ts).map((x) => x.wert), ['gesamt', 'rudern:500', 'rudern:1000']);
+  assert.equal(L.wochenstand(ts, '2026-12-23').lauf, 8000);
+  assert.equal(L.vergleichsliste(ts, 'lauf')[0].tempo, null);
+  const alle = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`l${i + 1}`, 300]));
+  assert.equal(L.vergleichsliste([hy('d', '2026-12-21', 5000, 'ganz', alle)], 'lauf')[0].tempo, 300);
+  assert.equal(L.hyroxVoll(ts[0].ist.werte), true);
+  assert.equal(L.hyroxVoll(hy('e', '2026-12-21', 1, 'ganz', {}, { wall: 75 }).ist.werte), false);
+});
+test('A13/A16/A7: Sicherung mit neuen Angaben, alte Sicherung bleibt lesbar', () => {
+  const d = L.leer();
+  d.trainings = [hy('a', '2026-12-21', 5000, 'ganz', { ski: 250 }), hy('b', '2026-12-22', 600, 'einzeln', { wall: 300 })];
+  d.hyrox = { name: '', datum: '2027-03-01', zeit: 5400 };
+  d.tage = [{ datum: '2026-12-22', schlaf: 6.5, beschwerden: 'Knie zieht' }];
+  const neu = L.liesSicherung(L.sicherungsdatei(d, 5000));
+  for (const k of ['trainings', 'hyrox', 'tage']) assert.deepEqual(neu[k], d[k]);
+  const alt = L.liesSicherung(JSON.stringify({ app: 'trainer', format: 1, erstellt: '2026-12-26T10:00:00Z', trainings: [lauf5('x', '2026-12-21', 5000, 1500)], wettkampf: null, wochenziele: { rad: 80000 } }));
+  assert.equal(alt.trainings.length, 1);
+  assert.deepEqual([alt.hyrox, alt.tage, alt.wochenziele.rad], [null, [], 80000]);
+  const kaputt = JSON.parse(L.sicherungsdatei(d, 5000));
+  kaputt.trainings[0].ist.werte.stationen.pop();
+  assert.throws(() => L.liesSicherung(JSON.stringify(kaputt)), /Training 1/);
+});
+test('A14: Woche kopieren übernimmt nur Geplantes am selben Wochentag', () => {
+  const plan = (id, tag, ist = null) => ({ id, sport: 'rad', datum: ist ? '2026-12-24' : tag, angelegt: 1, plan: { datum: tag, werte: { distanz: 9000, dauer: null } }, ist });
+  const ts = [plan('a', '2026-12-21', { werte: { distanz: 1, dauer: 1 } }), plan('b', '2026-12-23'), plan('c', '2026-12-27'), plan('d', '2026-12-28'), lauf5('e', '2026-12-22', 5000, 1500)];
+  let n = 0;
+  const neu = L.kopiereWoche(ts, '2026-12-23', '2027-01-06', () => `n${n += 1}`, 5);
+  assert.deepEqual(neu.map((x) => x.datum), ['2027-01-04', '2027-01-06', '2027-01-10']);
+  assert.ok(neu.every((x) => x.ist === null && x.plan.datum === x.datum && x.plan.werte.distanz === 9000));
+});
+test('A15: Warnung erst über 30 % und nur mit vier Wochen Daten', () => {
+  const wochen = (jetzt, n = 4) => [...Array.from({ length: n }, (_, i) => t(`w${i}`, 'kraft', L.plusTage('2026-12-21', -7 * (i + 1)), { dauer: 5 * 3600 })), t('j', 'dehnen', '2026-12-22', { dauer: jetzt * 3600 })];
+  const w = (...a) => L.belastung(wochen(...a), '2026-12-23');
+  assert.equal(w(7).warnung, true);
+  assert.equal(w(7).prozent, 40);
+  assert.equal(w(6.5).warnung, false);
+  assert.equal(w(6).warnung, false);
+  assert.equal(w(7, 3).warnung, false);
+  assert.deepEqual(w(7).reihe.slice(-5).map((x) => x.dauer / 3600), [5, 5, 5, 5, 7]);
+});
+test('A17/A19: Zeitraum und Plan gegen Ist', () => {
+  const ts = [lauf5('a', '2026-12-01', 5000, 1500), lauf5('b', '2026-12-31', 10000, 3300), hy('h', '2026-12-10', 5000, 'ganz'),
+    t('k', 'koppel', '2026-12-11', { rad: { distanz: 20000, dauer: 2400 }, wechsel: 60, lauf: { distanz: 4000, dauer: 1200 } }),
+    { ...lauf5('p', '2026-12-12', 1, 1), ist: null, plan: { datum: '2026-12-12', werte: { distanz: 7000, dauer: null } } }];
+  const z = L.zeitraum(ts, '2026-12-01', '2026-12-31');
+  assert.deepEqual(z.je.lauf, { distanz: 27000, dauer: 6000 });
+  assert.equal(z.je.hyrox.dauer, 5000);
+  assert.equal(z.gesamt, 1500 + 3300 + 5000 + 3660);
+  assert.equal(z.anzahl, 4);
+  const pi = L.planGegenIst(ts, '2026-12-10');
+  assert.deepEqual([pi.geplant, pi.geschafft, pi.extra], [1, 0, 2]);
+  assert.deepEqual(pi.km.lauf, { plan: 7000, ist: 0, extra: 12000 });
+});
+test('A18: Bestleistungen rücken nach, Hyrox zählt nicht', () => {
+  const ts = [lauf5('a', '2026-12-01', 5000, 1400), lauf5('b', '2026-12-02', 12000, 4200), lauf5('c', '2026-12-03', 6000, 1800), hy('h', '2026-12-10', 5000, 'ganz')];
+  const ids = (x) => { const b = L.bestleistungen(x, 'lauf'); return [b.laengste?.id, b.schnellste?.id]; };
+  assert.deepEqual(ids(ts), ['b', 'a']);
+  assert.deepEqual(ids(ts.slice(1)), ['b', 'c']);
+  assert.deepEqual(ids([]), [undefined, undefined]);
+});
+test('A20: Tempo bei ähnlichem Puls', () => {
+  const l = (id, tag, dauer, puls) => lauf5(id, tag, 10000, dauer, { puls });
+  const ts = [l('a', '2026-12-01', 3600, 145), l('b', '2026-12-08', 3500, 149), l('c', '2026-12-15', 3400, 147), l('d', '2026-12-16', 2400, null), l('e', '2026-12-17', 2500, 175)];
+  const [g, mehr] = L.pulsgruppen(ts, 'lauf');
+  assert.deepEqual(g.liste.map((x) => x.id), ['a', 'b', 'c']);
+  assert.deepEqual([g.von, g.bis, g.trend.richtung, g.trend.diff, mehr], [145, 149, 'schneller', 20, undefined]);
+  assert.equal(L.pulsgruppen(ts.slice(1), 'lauf').length, 0);
+  const rad = (id, tag, dauer) => t(id, 'rad', tag, { distanz: 30000, dauer }, { puls: 140 });
+  assert.equal(L.pulsgruppen([rad('a', '2026-12-01', 3600), rad('b', '2026-12-02', 3700), rad('c', '2026-12-03', 3900)], 'rad')[0].trend.richtung, 'langsamer');
+});

@@ -1,5 +1,5 @@
 :root{color-scheme:light;--grund:#f6f3ec;--flaeche:#fff;--text:#13262b;--leise:#526469;--linie:#e8e2d5;--haupt:#0f5f86;--gelb:#ffe873;--rot:#b3261e;
---schwimmen:#1f6fc4;--rad:#d0671b;--lauf:#2b8a57;--koppel:#7b4bb0;--kraft:#526469;--dehnen:#526469}
+--schwimmen:#1f6fc4;--rad:#d0671b;--lauf:#2b8a57;--koppel:#7b4bb0;--kraft:#526469;--dehnen:#526469;--hyrox:#a61e6b}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
@@ -51,7 +51,7 @@ input[type=date]{text-align:left;display:block}input::-webkit-date-and-time-valu
 select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23526469' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:12px;padding-right:34px}
 input:focus,select:focus,textarea:focus{outline:3px solid #1b6ef3;outline-offset:1px}
 .einheit{display:flex;align-items:center;gap:8px}.einheit span{color:var(--leise);flex:none}
-.dauer{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.dauer label{font-weight:400;font-size:15px;color:var(--leise);margin:4px 0 0;text-align:center}.dauer input{text-align:center}
+.dauer{display:grid;grid-template-columns:repeat(var(--n,3),1fr);gap:10px}.dauer label{font-weight:400;font-size:15px;color:var(--leise);margin:4px 0 0;text-align:center}.dauer input{text-align:center}
 .leer input,.leer select,.leer .wahl label{background-color:var(--gelb)}
 .falsch input,.falsch select,.falsch .wahl label{border-color:var(--rot);border-width:2px}.fehler{color:var(--rot);font-weight:600;margin:6px 0 0}.fehler:empty{display:none}
 .wahl{display:grid;gap:8px;grid-template-columns:repeat(var(--n,3),1fr)}
@@ -75,3 +75,9 @@ dialog{border:0;border-radius:18px;padding:20px;width:min(92vw,400px);color:inhe
 .halb{table-layout:fixed}
 @media(max-width:350px){body{font-size:15px}.wahl label{font-size:14px}.liste .knopf{padding:6px 8px;margin-right:8px}}
 @media(prefers-reduced-motion:no-preference){.lob{animation:lob .35s ease-out}@keyframes lob{from{opacity:0;transform:translateY(10px)}}}
+.wettkampf.klein2 b{font-size:38px;min-width:76px;text-align:right}.wettkampf.klein2{min-height:52px}
+.liste.menue li>a:first-child{display:flex;flex-direction:column;justify-content:center;gap:2px;padding-right:36px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.5 1l5 5-5 5' fill='none' stroke='%23526469' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center/8px}
+.blaettern{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;text-align:center}.blaettern button{font-size:26px;line-height:1;width:52px;padding:0}button:disabled{opacity:.35;cursor:default}
+.hy{background:var(--flaeche);border-radius:14px;padding:10px 12px 8px;margin-bottom:10px;box-shadow:0 2px 10px #5a4a2414}.hy legend{float:left;width:100%;margin-bottom:6px}.hy .dauer{clear:both;gap:8px}.hy input{padding:8px 4px}#k-liste li{padding:3px 0}
+.eng :is(th,td){padding:10px 8px;font-size:15px}.eng :is(th,td):first-child{padding-left:14px}
+@media(max-width:350px){#leiste a{font-size:10.5px}.eng :is(th,td){font-size:13px;padding:8px 5px}h1{font-size:25px}}
