@@ -1,6 +1,6 @@
 'use strict';
 {
-  const VERSION = '2';
+  const VERSION = '3';
   const L = Logik;
   const { SPORT, DISZIPLINEN, SMILEYS } = L;
   const $ = (id) => document.getElementById(id);
@@ -35,6 +35,17 @@
   const finde = (id) => Speicher.daten.trainings.find((t) => t.id === id);
 
   // ---- Bausteine ----
+  const SYMBOLE = {
+    schwimmen: '<circle cx="17.5" cy="8" r="2"/><path d="M4 13l6-5.5 4.5 5.5M2 18q2.5-2.2 5 0t5 0 5 0 5 0"/>',
+    rad: '<circle cx="5.5" cy="16.5" r="3.7"/><circle cx="18.5" cy="16.5" r="3.7"/><path d="M5.5 16.5l3.7-7h6.3l3 7M9.2 9.5l3.6 7 2.7-7-1-3h2.5M7.7 7h3"/>',
+    lauf: '<circle cx="15" cy="4.5" r="2"/><path d="M12.5 21.5l1.2-5.5-3.2-3 2-5-4.3 1.2L7 12.5M12.5 8l3 3.5h3.5M10.5 13l-1.8 4H4.5"/>',
+    koppel: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+    kraft: '<path d="M7 7v10M17 7v10M3.5 9.5v5M20.5 9.5v5M7 12h10"/>',
+    dehnen: '<circle cx="12" cy="4.5" r="2"/><path d="M12 8.5v5M4.5 9.5l7.5-1 7.5 1M12 13.5l-5 7M12 13.5l5 7"/>',
+  };
+  const symbol = (s) => `<span class="symbol" style="--f:var(--${s})"><svg viewBox="0 0 24 24" aria-hidden="true">${SYMBOLE[s]}</svg></span>`;
+  // Wasser, Straße und Berge: die drei Disziplinen als Kopfbild der Startseite.
+  const LANDSCHAFT = '<svg aria-hidden="true" viewBox="0 0 390 230" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="himmel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d6fa3"/><stop offset=".62" stop-color="#2f86b5"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient></defs><rect width="390" height="230" fill="url(#himmel)"/><path fill="#23566d" d="M0 150L60 96l44 38 58-66 70 74 46-34 62 46 50-26v102H0z"/><path d="M0 172q70-36 150-14t140-6 100 0v80H0z" fill="#2b8a57"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#f2e9d8" stroke-width="9"/><path d="M390 158q-90 2-120 18t-60 26" fill="none" stroke="#7d8b8c" stroke-width="1.5" stroke-dasharray="7 6"/><path d="M0 200q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#1f8fc4"/><path d="M0 212q24-9 48 0t48 0 48 0 48 0 48 0 48 0 48 0 60 0v30H0z" fill="#0f6b9c"/></svg>';
   const smiley = (n) => (n ? `<span class="smiley" role="img" aria-label="Gefühl: ${SMILEYS[n - 1].t}">${SMILEYS[n - 1].z}</span>` : FEHLT);
   function kurz(t) {
     const w = (t.ist || t.plan).werte;
@@ -47,7 +58,7 @@
     const stand = t.ist ? '<span class="stand fertig">✓ erledigt</span>'
       : `<span class="stand ${offen ? 'offen' : ''}">${offen ? 'offen' : 'geplant'}</span>`;
     const tag = t.datum === heute() ? 'Heute' : L.fmtTag(t.datum, { weekday: 'short', day: '2-digit', month: '2-digit' });
-    return `<li style="--f:var(--${t.sport})"><a href="#training-${t.id}">
+    return `<li><a href="#training-${t.id}">${symbol(t.sport)}
       <span class="zeile"><b>${SPORT[t.sport]}</b>${stand}</span>
       <span class="zeile"><span>${kurz(t)}</span>${t.ist?.gefuehl ? smiley(t.ist.gefuehl) : ''}</span>
       <span class="klein">${tag}</span></a>
@@ -75,7 +86,7 @@
       const kurzTag = { day: 'numeric', month: 'long' };
       const inWoche = trainings.filter((t) => t.datum >= von && t.datum <= bis).sort(L.nachDatum);
       const alt = trainings.filter((t) => !t.ist && t.datum < von).sort(L.nachDatum);
-      let html = kopf('Aktuelle Woche', NEU);
+      let html = '';
       if (Speicher.hinweis) html += `<div class="hinweis"><p>${esc(Speicher.hinweis)}</p></div>`;
       if (navigator.standalone === false && !window.TRAINER_TEST) {
         html += '<div class="hinweis"><p><b>Zuerst auf den Home-Bildschirm legen</b></p><p>Tippe in Safari auf „Teilen“ (evtl. hinter „…“), dann auf „Zum Home-Bildschirm“. Trage Trainings erst in der App dort ein: Was du hier in Safari eingibst, erscheint dort nicht.</p></div>';
@@ -83,16 +94,16 @@
       if (L.sicherungVeraltet(meta, Date.now())) {
         html += `<div class="hinweis" id="sicherung-alt"><p>${meta.gesichert ? `Letzte Sicherung: ${L.fmtTag(L.alsTag(new Date(meta.gesichert)))}. Seitdem hat sich etwas geändert.` : 'Deine Daten sind noch nicht gesichert.'}</p><button type="button" data-tun="sichern">Jetzt sichern</button></div>`;
       }
+      let countdown = '<a class="wettkampf" href="#wettkampf">Wettkampf eintragen</a>';
       if (wettkampf) {
         const n = L.tageBis(h, wettkampf.datum), name = esc(wettkampf.name || 'Wettkampf'), am = L.fmtTag(wettkampf.datum);
-        html += `<a class="wettkampf" href="#ziele">${n > 0 ? `<b>${n}</b><span>${n === 1 ? 'Tag' : 'Tage'} bis: ${name}<br>${am}</span>` : `<span>${n === 0 ? `Heute: ${name}` : `${name} war am ${am}`}</span>`}</a>`;
+        countdown = `<a class="wettkampf" href="#ziele">${n > 0 ? `<b>${n}</b><span>${n === 1 ? 'Tag' : 'Tage'} bis: ${name}<br>${am}</span>` : `<span>${n === 0 ? `Heute: ${name}` : `${name} war am ${am}`}</span>`}</a>`;
       }
       html += `<p class="klein">${L.fmtTag(von, kurzTag)} bis ${L.fmtTag(bis, kurzTag)}</p>${zielbalken()}`;
-      if (!wettkampf) html += '<p><a href="#wettkampf">Wettkampf eintragen</a></p>';
       html += '<h2>Trainings diese Woche</h2>';
       html += inWoche.length ? liste(inWoche) : '<p class="kasten">Diese Woche steht noch kein Training an.</p>';
       if (alt.length) html += `<h2>Noch offen von früher</h2>${liste(alt)}`;
-      return html;
+      return `<div class="szene">${LANDSCHAFT}${kopf('Aktuelle Woche', NEU)}${countdown}</div>${html}`;
     },
 
     trainings() {
@@ -129,7 +140,7 @@
       else je('Dauer', (w) => dauer(w.dauer));
       const beide = t.plan && t.ist;
       const zelle = (x) => (x == null ? '<span class="fehlt">–</span>' : x);
-      let html = kopf(SPORT[t.sport]);
+      let html = kopf(`${symbol(t.sport)}${SPORT[t.sport]}`);
       html += `<p class="stand ${t.ist ? 'fertig' : 'offen'}">${t.ist ? '✓ erledigt' : t.datum < heute() ? 'offen, noch nicht abgehakt' : 'geplant'}</p>`;
       if (!t.ist) html += `<div class="knoepfe" style="margin:0 0 14px"><a class="knopf haupt" href="#abhaken-${t.id}">Abhaken</a></div>`;
       html += `<table>${beide ? '<thead><tr><th scope="col"></th><th scope="col">Geplant</th><th scope="col">Erledigt</th></tr></thead>' : ''}<tbody>${
@@ -163,7 +174,7 @@
       html += '<h2>Verlauf</h2>';
       html += `<div class="feld"><label for="v-wert">Wert</label><select id="v-wert">${Object.entries(MERKMALE).map(([k, m]) => `<option value="${k}"${k === vergleich.wert ? ' selected' : ''}>${m.name}</option>`).join('')}</select></div>`;
       html += `<div class="kasten verlauf">${kurve(werte, s, vergleich.wert)}</div>`;
-      html += `<ul class="liste">${werte.map((w) => `<li style="--f:var(--${s})"><a href="#training-${w.id}"><span class="zeile"><b>${L.fmtTag(w.datum)}</b>${w.koppel ? '<span class="marke">Koppeltraining</span>' : ''}</span><span>${L.fmtDistanz(s, w.distanz)} · ${L.fmtDauer(w.dauer)}</span><span class="zeile"><span>${L.fmtTempo(s, w.tempo)} · Puls ${w.puls || FEHLT}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>`;
+      html += `<ul class="liste">${werte.map((w) => `<li><a href="#training-${w.id}">${symbol(s)}<span class="zeile"><b>${L.fmtTag(w.datum)}</b>${w.koppel ? '<span class="marke">Koppeltraining</span>' : ''}</span><span>${L.fmtDistanz(s, w.distanz)} · ${L.fmtDauer(w.dauer)}</span><span class="zeile"><span>${L.fmtTempo(s, w.tempo)} · Puls ${w.puls || FEHLT}</span>${w.gefuehl ? smiley(w.gefuehl) : `<span>Gefühl ${FEHLT}</span>`}</span></a></li>`).join('')}</ul>`;
       html += '<h2>Zwei Trainings direkt</h2>';
       if (werte.length < 2) return `${html}<p class="kasten">Dafür brauchst du mindestens zwei Trainings in dieser Sportart.</p>`;
       const da = (id) => werte.find((w) => w.id === id);
@@ -188,7 +199,7 @@
           return `<tr><th scope="row">${name}<br>${L.fmtTag(x.datum, { day: '2-digit', month: '2-digit' })}, ${L.fmtDistanz(d, x.distanz)}${x.koppel ? ' <span class="marke">Koppel</span>' : ''}</th><td><b>${L.fmtTempo(d, x.tempo)}</b><br><span class="${u.erreicht ? 'gut' : 'mies'}">${u.text}</span></td></tr>`;
         };
         const letztes = alle.at(-1), bestes = alle.reduce((m, x) => (!m || L.schneller(d, x.tempo, m.tempo) ? x : m), null);
-        html += `<h2>${SPORT[d]}</h2><table class="halb" id="ziel-${d}"><tbody><tr><th scope="row">Nötig im Wettkampf<br>${L.fmtDistanz(d, w[d].distanz)} in ${L.fmtDauer(w[d].zeit)}</th><td><b>${L.fmtTempo(d, noetig)}</b></td></tr>${
+        html += `<h2>${symbol(d)}${SPORT[d]}</h2><table class="halb" id="ziel-${d}"><tbody><tr><th scope="row">Nötig im Wettkampf<br>${L.fmtDistanz(d, w[d].distanz)} in ${L.fmtDauer(w[d].zeit)}</th><td><b>${L.fmtTempo(d, noetig)}</b></td></tr>${
           letztes ? zeile('Letztes Training', letztes) + (bestes.id !== letztes.id ? zeile('Schnellstes Training', bestes) : '') : '<tr><th scope="row">Dein Training</th><td class="fehlt">noch keins erledigt</td></tr>'}</tbody></table>`;
       }
       return `${html}<div class="knoepfe"><a class="knopf" href="#wettkampf">Wettkampf ändern</a><button type="button" class="weg" data-tun="wettkampf-loeschen">Löschen</button></div>`;

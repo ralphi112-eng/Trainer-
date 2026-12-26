@@ -237,7 +237,7 @@ test('Testfassung: Beispieldaten, eigener Speicher, Feedback', async () => {
   await p.evaluate(() => { navigator.share = undefined; });
   await p.click('#feedback-senden');
   await p.waitForSelector('text=Kopiert');
-  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 2 \(Testfassung\)\nKnopf zu klein/);
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 3 \(Testfassung\)\nKnopf zu klein/);
   assert.deepEqual(p.fehler, []);
 });
 

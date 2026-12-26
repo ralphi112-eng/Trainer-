@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Version 3 (26.12.2026)
+
+- A11 Neue Optik: Landschaft auf der Startseite, Symbole je Sportart, wärmere Farben. Funktionen unverändert.
+
 ## Version 2 (26.12.2026)
 
 - A4 GPX-Import: Datum, Sportart, Distanz, Dauer, Puls und Höhenmeter aus einer Datei übernehmen, beim Eintragen und beim Abhaken. Die Werte werden vor dem Speichern geprüft, die Strecke wird nicht gespeichert.
