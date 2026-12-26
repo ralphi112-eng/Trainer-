@@ -61,3 +61,17 @@ test('A7: Sicherung und Wiederherstellung sind gleich, Fremdes wird abgelehnt', 
   assert.throws(() => L.liesSicherung(datei.replace('"2026-12-21"', '"2026-13-41"')), /Training 1/);
   assert.throws(() => L.liesSicherung(datei.replace('"id": "a"', '"id": "a\\" onclick"')), /Training 1/);
 });
+test('A4: GPX-Werte ohne Pausen, Höhenrauschen und falsche Pulswerte', () => {
+  const start = Date.parse('2026-12-22T08:00:00Z');
+  // 0,001 Grad Breite sind rund 111,2 m
+  const p = (i, sek, hoehe, puls = 150) => ({ lat: 48 + i * 0.001, lon: 11, hoehe, puls, zeit: start + sek * 1000 });
+  const w = L.gpxWerte([[p(0, 0, 100), p(1, 30, 101), p(2, 60, 110), p(2, 360, 109, 0), p(3, 390, 111)], [p(3, 1000, 111), p(4, 1030, 90)]]);
+  assert.equal(w.distanz, 445);
+  assert.equal(w.dauer, 120);
+  assert.equal(w.pause, 910);
+  assert.equal(w.hoehe, 10);
+  assert.equal(w.puls, 150);
+  assert.equal(w.datum, '2026-12-22');
+  assert.deepEqual(L.gpxWerte([[{ lat: 0, lon: 0, hoehe: null, puls: null, zeit: null }, { lat: 0, lon: 1, hoehe: null, puls: null, zeit: null }]]), { datum: null, distanz: 111195, dauer: null, pause: 0, hoehe: null, puls: null });
+  assert.deepEqual(['running', 'Road Biking', 'open_water_swimming', 'hiking', ''].map(L.gpxSport), ['lauf', 'rad', 'schwimmen', null, null]);
+});

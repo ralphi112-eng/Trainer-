@@ -237,6 +237,45 @@ test('Testfassung: Beispieldaten, eigener Speicher, Feedback', async () => {
   await p.evaluate(() => { navigator.share = undefined; });
   await p.click('#feedback-senden');
   await p.waitForSelector('text=Kopiert');
-  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 1 \(Testfassung\)\nKnopf zu klein/);
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /Version 2 \(Testfassung\)\nKnopf zu klein/);
+  assert.deepEqual(p.fehler, []);
+});
+
+const gpx = (art, punkte) => Buffer.from(`<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:ns3="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"><trk>${art ? `<type>${art}</type>` : ''}<trkseg>${punkte}</trkseg></trk></gpx>`);
+const punkte = (mitZeit = true) => Array.from({ length: 11 }, (_, i) => `<trkpt lat="${48 + i * 0.009}" lon="11"><ele>${500 + i * 5}</ele>${mitZeit ? `<time>2026-12-21T17:${String(i * 5).padStart(2, '0')}:00Z</time>` : ''}<extensions><ns3:TrackPointExtension><ns3:hr>${140 + i}</ns3:hr></ns3:TrackPointExtension></extensions></trkpt>`).join('');
+const waehle = (p, buffer) => p.setInputFiles('#gpx-datei', { name: 'lauf.gpx', mimeType: 'application/octet-stream', buffer });
+
+test('A4: GPX übernehmen, prüfen, speichern', async () => {
+  const p = await start();
+  await p.goto(`${url}#neu`);
+  await waehle(p, Buffer.from('kein xml'));
+  await p.waitForSelector('text=keine aufgezeichnete Strecke');
+  await waehle(p, gpx('running', punkte()));
+  await p.waitForSelector('text=Werte übernommen');
+  assert.equal(await p.inputValue('#distKm'), '10,01');
+  assert.equal(await p.inputValue('#datum'), '2026-12-21');
+  assert.equal(await p.inputValue('#dauer-m'), '50');
+  assert.equal(await p.inputValue('#puls'), '145');
+  assert.equal(await p.inputValue('#hoehe'), '50');
+  assert.equal(await p.evaluate(() => Speicher.daten.trainings.length), 0);
+  await speichern(p);
+  await fertig(p, /#training-/);
+  assert.match(await text(p), /10,01 km[\s\S]*5:00 min\/km/);
+  assert.equal(await p.evaluate(() => /48\.0/.test(localStorage['trainer.daten'])), false);
+  assert.deepEqual(p.fehler, []);
+});
+
+test('A4: GPX ohne Zeit und Sportart, falsche Sportart beim Abhaken', async () => {
+  const p = await start();
+  await p.goto(`${url}#neu`);
+  await waehle(p, gpx('', punkte(false)));
+  await p.waitForSelector('text=Wähle noch die Sportart');
+  await p.check('[name=sport][value=rad]', { force: true });
+  assert.equal(await p.inputValue('#distKm'), '10,01');
+  assert.equal(await gelb(p, 'dauer'), true);
+  const id = await neu(p, 'rad', '2026-12-21', { distKm: '10' }, 'plan');
+  await p.goto(`${url}#abhaken-${id}`);
+  await waehle(p, gpx('running', punkte()));
+  await p.waitForSelector('text=Die Datei enthält Laufen, geplant war Rad');
   assert.deepEqual(p.fehler, []);
 });

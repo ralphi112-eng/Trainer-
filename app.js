@@ -1,6 +1,6 @@
 'use strict';
 {
-  const VERSION = '1';
+  const VERSION = '2';
   const L = Logik;
   const { SPORT, DISZIPLINEN, SMILEYS } = L;
   const $ = (id) => document.getElementById(id);
@@ -314,6 +314,7 @@
     const fest = art === 'abhaken' || (art === 'aendern' && t.plan && ist);
     return `${kopf(titel)}${art === 'abhaken' ? '<p>Prüfe die geplanten Werte und speichere.</p>' : ''}${LEGENDE}<form id="formular" data-art="training" novalidate>
       ${art === 'neu' ? auswahl('modus', 'Was möchtest du eintragen?', [['ist', 'Erledigt'], ['plan', 'Geplant']], 'ist') : ''}
+      ${art === 'aendern' ? '' : '<div class="feld" id="gpx"><button type="button" data-tun="gpx">Aus GPX-Datei übernehmen</button><input type="file" id="gpx-datei" hidden><p class="klein" id="gpx-info" role="status"></p></div>'}
       ${fest ? `<p class="kasten"><b>${SPORT[t.sport]}</b></p><input type="radio" name="sport" value="${t.sport}" checked hidden>` : auswahl('sport', 'Sportart', Object.entries({ ...SPORT, koppel: 'Koppeln' }), t?.sport)}
       ${feld('datum', 'Datum', { typ: 'date', wert: datum })}
       <div data-fuer="schwimmen">${feld('distM', 'Distanz', { einheit: 'm', wert: schwimm ? w.distanz : '' })}</div>
@@ -344,6 +345,7 @@
       const s = radio('sport');
       for (const e of f.querySelectorAll('[data-fuer]')) e.hidden = !s || !e.dataset.fuer.split(' ').includes(s);
       $('freiwillig').hidden = !s || alsPlan();
+      if ($('gpx')) $('gpx').hidden = alsPlan() || s === 'koppel';
       setze('einzeln', tempoText(s, lies(s === 'schwimmen' ? 'distM' : 'distKm'), lies('dauer')));
       setze('rad', tempoText('rad', lies('radKm'), lies('radDauer')));
       setze('lauf', tempoText('lauf', lies('laufKm'), lies('laufDauer')));
@@ -464,6 +466,38 @@
     if (Speicher.ersetzen(neu)) { gehe('woche'); melde('Daten wiederhergestellt'); } else melde('Nicht gespeichert: Der Speicher des Geräts ist voll oder gesperrt.');
   }
 
+  // ---- GPX-Import ----
+  // Füllt nur das Formular. Gespeichert wird erst nach dem Prüfen, die Strecke selbst nie.
+  async function gpxLesen(datei) {
+    const sagt = (text) => { $('gpx-info').textContent = text; };
+    const xml = new DOMParser().parseFromString(await datei.text(), 'text/xml');
+    if (!$('gpx')) return; // Formular inzwischen verlassen
+    const alle = (von, name) => [...von.getElementsByTagNameNS('*', name)];
+    const wert = (p, name) => { const n = parseFloat(alle(p, name)[0]?.textContent); return Number.isFinite(n) ? n : null; };
+    const abschnitte = alle(xml, 'trkseg').map((s) => alle(s, 'trkpt').map((p) => {
+      const zeit = Date.parse(alle(p, 'time')[0]?.textContent);
+      return { lat: parseFloat(p.getAttribute('lat')), lon: parseFloat(p.getAttribute('lon')), hoehe: wert(p, 'ele'), puls: wert(p, 'hr'), zeit: Number.isNaN(zeit) ? null : zeit };
+    }).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon)));
+    if (abschnitte.flat().length < 2) { sagt('In dieser Datei ist keine aufgezeichnete Strecke. Es wurde nichts übernommen.'); return; }
+    const w = L.gpxWerte(abschnitte);
+    const art = L.gpxSport(alle(xml, 'trk').flatMap((t) => [...t.children].filter((k) => k.localName === 'type')).map((k) => k.textContent).join(' '));
+    if (art && form.art === 'neu') document.querySelector(`[name=sport][value=${art}]`).checked = true;
+    if (w.datum) $('datum').value = w.datum;
+    $('distM').value = w.distanz || '';
+    $('distKm').value = w.distanz ? kmText(Math.round(w.distanz / 10) * 10) : '';
+    const d = w.dauer;
+    ['h', 'm', 's'].forEach((k, i) => { $(`dauer-${k}`).value = d ? [Math.floor(d / 3600), Math.floor((d % 3600) / 60), d % 60][i] : ''; });
+    $('puls').value = w.puls ?? '';
+    $('hoehe').value = w.hoehe ?? '';
+    aktualisiere();
+    const s = radio('sport');
+    sagt(['Werte übernommen. Bitte prüfen und speichern.',
+      !s && 'Wähle noch die Sportart.',
+      art && s && art !== s && `Achtung: Die Datei enthält ${SPORT[art]}, geplant war ${SPORT[s]}.`,
+      !d && 'Die Datei enthält keine Zeiten, trage die Dauer selbst ein.',
+      w.pause >= 60 && d && `Pausen von ${L.fmtDauer(w.pause)} sind nicht mitgezählt.`].filter(Boolean).join(' '));
+  }
+
   // ---- Feedback ----
   async function feedbackSenden() {
     const text = $('feedback-text').value.trim(), info = $('feedback-info');
@@ -483,6 +517,7 @@
   const tun = {
     zurueck: () => (history.length > 1 ? history.back() : gehe('woche')),
     sichern,
+    gpx: () => $('gpx-datei').click(),
     wiederherstellen: () => $('datei').click(),
     feedback: () => { $('feedback-info').textContent = ''; $('feedback').showModal(); },
     smiley(e) {
@@ -512,6 +547,7 @@
   ansicht.addEventListener('change', (e) => {
     const n = e.target.id || e.target.name;
     if (n === 'datei' && e.target.files[0]) { wiederherstellen(e.target.files[0]); e.target.value = ''; }
+    if (n === 'gpx-datei' && e.target.files[0]) { gpxLesen(e.target.files[0]); e.target.value = ''; }
     const feldname = { 'v-sport': 'sport', 'v-wert': 'wert', 'v-a': 'a', 'v-b': 'b' }[n];
     if (feldname) {
       const w = e.target.value, y = scrollY;

@@ -98,6 +98,49 @@ const Logik = (() => {
   // ---- Wettkampf ----
   const zielGesamt = (w) => DISZIPLINEN.reduce((s, d) => s + w[d].zeit, w.wechsel);
 
+  // ---- GPX ----
+  // abschnitte: Listen von Punkten {lat, lon, hoehe, zeit (ms), puls}; fehlende Werte sind null.
+  // Nicht zur Dauer zählen Lücken zwischen Abschnitten und Stillstand über eine Minute.
+  function gpxWerte(abschnitte) {
+    const rad = Math.PI / 180;
+    const meter = (a, b) => {
+      const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2
+        + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
+      return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+    };
+    let distanz = 0, bewegt = 0, anstieg = 0, tief = null;
+    for (const punkte of abschnitte) {
+      punkte.forEach((p, i) => {
+        const vor = punkte[i - 1], weg = vor ? meter(vor, p) : 0;
+        distanz += weg;
+        if (vor && vor.zeit != null && p.zeit != null && p.zeit > vor.zeit) {
+          const sek = (p.zeit - vor.zeit) / 1000;
+          if (sek <= 60 || weg / sek > 0.3) bewegt += sek;
+        }
+        // Erst Anstiege ab 3 m zählen, sonst summiert sich das Rauschen der Messung.
+        if (p.hoehe != null) {
+          if (tief == null || p.hoehe < tief) tief = p.hoehe;
+          else if (p.hoehe - tief >= 3) { anstieg += p.hoehe - tief; tief = p.hoehe; }
+        }
+      });
+    }
+    const alle = abschnitte.flat(), zeiten = alle.map((p) => p.zeit).filter((z) => z != null);
+    const pulse = alle.map((p) => p.puls).filter((x) => x >= 30 && x <= 250);
+    const dauer = Math.round(bewegt);
+    return {
+      datum: zeiten.length ? alsTag(new Date(zeiten[0])) : null,
+      distanz: Math.round(distanz), dauer: dauer || null,
+      pause: zeiten.length ? Math.max(0, Math.round((zeiten.at(-1) - zeiten[0]) / 1000) - dauer) : 0,
+      hoehe: tief == null ? null : Math.round(anstieg),
+      puls: pulse.length ? Math.round(pulse.reduce((a, b) => a + b) / pulse.length) : null,
+    };
+  }
+  function gpxSport(art) {
+    if (/swim|schwimm/i.test(art)) return 'schwimmen';
+    if (/run|lauf/i.test(art)) return 'lauf';
+    return /cycl|bik|ride|rad/i.test(art) ? 'rad' : null;
+  }
+
   // ---- Sicherung ----
   // Zeitpunkte in ms. Veraltet: seit der letzten Sicherung (oder, ohne Sicherung, seit der
   // ersten Eingabe) sind mehr als 7 Tage vergangen und es wurde seitdem etwas geändert.
@@ -169,7 +212,7 @@ const Logik = (() => {
   return {
     SPORT, DISZIPLINEN, SMILEYS, TEMPO_EINHEIT, alsTag, plusTage, tageBis, montag, istTag, fmtTag, liesDistanz, zahl, fmtKm,
     fmtDistanz, uhr, fmtDauer, tempo, tempoZahl, fmtTempo, schneller, tempoUrteil, gesamtdauer, teile,
-    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, sicherungVeraltet, leer, sicherungsdatei,
+    nachDatum, wochenstand, vergleichsliste, pflicht, zielGesamt, gpxWerte, gpxSport, sicherungVeraltet, leer, sicherungsdatei,
     pruefeInhalt, liesSicherung,
   };
 })();
